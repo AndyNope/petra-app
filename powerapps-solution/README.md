@@ -136,7 +136,7 @@ Für jeden Flow: Öffnen → **Bearbeiten** → Verbindung mit eigenem Account a
   "empfehlung": [
     {
       "taxiId": "...",
-      "funkId": "T1",
+      "radioId": "T1",
       "position": "F",
       "freie_plaetze": 5,
       "distanz": 1,

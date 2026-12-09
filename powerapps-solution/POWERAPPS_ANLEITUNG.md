@@ -6,7 +6,7 @@ Gehe zu deiner SharePoint-Site und erstelle eine Liste namens **PetraTaxis** mit
 
 | Spaltenname | Typ | Optionen |
 |---|---|---|
-| Title | Text | (Standard, umbenannt zu "FunkID") |
+| Title | Text | (Standard, Anzeige als RadioId) |
 | Position | Auswahl | E, F, H, I, A, B, C, D, T, G, P, W |
 | Capacity | Zahl | |
 | Occupied | Zahl | |

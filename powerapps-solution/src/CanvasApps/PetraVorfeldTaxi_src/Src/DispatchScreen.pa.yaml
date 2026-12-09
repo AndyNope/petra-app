@@ -3,17 +3,35 @@
       Fill: =RGBA(241, 245, 249, 1)
       OnVisible: |-
         =// Alle Daten laden
-        ClearCollect(colAlleTaxis,   Filter(petra_taxis, petra_active = true));
+        Refresh(petra_taxis);
+        ClearCollect(
+          colAktiveTaxis,
+          AddColumns(
+            Sort(Filter(petra_taxis, petra_active = true), petra_lastseen, SortOrder.Descending),
+            RadioId,
+            petra_name,
+            TaxiZone,
+            petra_position_formatted,
+            Capacity,
+            petra_capacity,
+            CurrentLoad,
+            petra_occupied,
+            TaxiActive,
+            petra_active,
+            LastSeen,
+            petra_lastseen
+          )
+        );
         ClearCollect(colAlleFahrten, Sort(petra_trips, createdon, SortOrder.Descending));
         ClearCollect(
           colAusstehend,
-          Filter(petra_trips, petra_status = 100000000)
+          Filter(petra_trips, IsBlank(petra_taxi) And IsBlank(petra_completedat))
         );
         ClearCollect(
           colAngenommen,
           Filter(petra_trips, petra_status = 100000001)
         );
-        Set(gblTaxisAktiv,    CountRows(colAlleTaxis));
+        Set(gblTaxisAktiv,    CountRows(colAktiveTaxis));
         Set(gblFahrtenOffen,  CountRows(colAusstehend));
         Set(gblFahrtenAktiv,  CountRows(colAngenommen));
 
@@ -72,11 +90,29 @@
           RadiusBottomLeft: =8
           RadiusBottomRight: =8
           OnSelect: |-
-            =ClearCollect(colAlleTaxis,   Filter(petra_taxis, petra_active = true));
+            Refresh(petra_taxis);
+            ClearCollect(
+              colAktiveTaxis,
+              AddColumns(
+                Sort(Filter(petra_taxis, petra_active = true), petra_lastseen, SortOrder.Descending),
+                RadioId,
+                petra_name,
+                TaxiZone,
+                petra_position_formatted,
+                Capacity,
+                petra_capacity,
+                CurrentLoad,
+                petra_occupied,
+                TaxiActive,
+                petra_active,
+                LastSeen,
+                petra_lastseen
+              )
+            );
             ClearCollect(colAlleFahrten, Sort(petra_trips, createdon, SortOrder.Descending));
-            ClearCollect(colAusstehend,  Filter(petra_trips, petra_status = 100000000));
+            ClearCollect(colAusstehend,  Filter(petra_trips, IsBlank(petra_taxi) And IsBlank(petra_completedat)));
             ClearCollect(colAngenommen,  Filter(petra_trips, petra_status = 100000001));
-            Set(gblTaxisAktiv,   CountRows(colAlleTaxis));
+            Set(gblTaxisAktiv,   CountRows(colAktiveTaxis));
             Set(gblFahrtenOffen, CountRows(colAusstehend));
             Set(gblFahrtenAktiv, CountRows(colAngenommen));
 
@@ -209,7 +245,7 @@
           Y: =176
           Width: =App.Width - 32
           Height: =28
-          Text: ="Aktive Taxis"
+          Text: ="Aktive Taxis / Autos"
           Size: =14
           FontWeight: =FontWeight.Semibold
           Color: =RGBA(55, 65, 81, 1)
@@ -221,7 +257,7 @@
           Y: =206
           Width: =App.Width
           Height: =88
-          Items: =colAlleTaxis
+          Items: =colAktiveTaxis
           Layout: =Layout.Horizontal
           TemplatePadding: =0
           TemplateSize: =100
@@ -239,7 +275,7 @@
               RadiusTopRight: =10
               RadiusBottomLeft: =10
               RadiusBottomRight: =10
-              BorderColor: =If(ThisItem.petra_occupied > 0, RGBA(147,197,253,1), RGBA(209,213,219,1))
+              BorderColor: =If(ThisItem.CurrentLoad > 0, RGBA(147,197,253,1), RGBA(209,213,219,1))
               BorderThickness: =2
 
         - lblTaxiName:
@@ -249,7 +285,7 @@
               Y: =14
               Width: =84
               Height: =24
-              Text: =ThisItem.petra_name
+              Text: =ThisItem.RadioId
               Size: =14
               FontWeight: =FontWeight.Bold
               Align: =Align.Center
@@ -262,7 +298,7 @@
               Y: =38
               Width: =84
               Height: =20
-              Text: ="Zone " & ThisItem.petra_position_formatted
+              Text: ="Zone " & ThisItem.TaxiZone
               Size: =12
               Align: =Align.Center
               Color: =RGBA(107, 114, 128, 1)
@@ -274,10 +310,10 @@
               Y: =56
               Width: =84
               Height: =18
-              Text: =Text(ThisItem.petra_occupied) & "/" & Text(ThisItem.petra_capacity)
+              Text: =Text(ThisItem.CurrentLoad) & "/" & Text(ThisItem.Capacity)
               Size: =11
               Align: =Align.Center
-              Color: =If(ThisItem.petra_occupied > 0, RGBA(37,99,235,1), RGBA(156,163,175,1))
+              Color: =If(ThisItem.CurrentLoad > 0, RGBA(37,99,235,1), RGBA(156,163,175,1))
 
     # ── Alle Fahrten (scrollbare Liste) ───────────────────────────────────────
     - lblFahrtenTitel:

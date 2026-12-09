@@ -23,8 +23,6 @@ APP_YAML = """\
 App:
   Properties:
     Theme: =PowerAppsTheme
-    OnStart: |
-      =Set(gZoneMap,Table({zone:"E",idx:0},{zone:"F",idx:1},{zone:"H",idx:2},{zone:"I",idx:3},{zone:"A",idx:4},{zone:"B",idx:5},{zone:"C",idx:6},{zone:"D",idx:7},{zone:"T",idx:8},{zone:"G",idx:9},{zone:"P",idx:10},{zone:"W",idx:11}));ClearCollect(gTaxis,[{ID:1,FunkID:"Taxi 1",Position:"E",Capacity:8,Occupied:0,Active:true},{ID:2,FunkID:"Taxi 2",Position:"H",Capacity:8,Occupied:0,Active:true}]);Set(gSelectedZone,"E");Set(gPassengers,1);Set(gBestTaxi,Blank());Set(gETA,0);Set(gVonZone,"E");Set(gNachZone,"H");Set(gETAResult,0)
 """
 
 EDITOR_STATE_YAML = """\
@@ -445,16 +443,7 @@ def build():
                     new.writestr(item, orig.read(item.filename))
                     print(f"  ✓ {fname}  (unverändert)")
 
-            # Neue Screen YAML Dateien (mit Backslash = Windows-Pfad)
-            for path, content in [
-                ("Src\\DispatchScreen.pa.yaml", DISPATCH_YAML),
-                ("Src\\ETAScreen.pa.yaml",      ETA_YAML),
-                ("Src\\TaxiStatusScreen.pa.yaml", TAXI_YAML),
-            ]:
-                new.writestr(path, content.encode("utf-8"))
-                print(f"  ✓ {path}  (NEU)")
-
-            # Neue Screen Controls JSON (mit Backslash = Windows-Pfad)
+                    # Neue Screen Controls JSON (mit Backslash = Windows-Pfad)
             screens = [
                 ("Controls\\5.json", "DispatchScreen",    5, 1),
                 ("Controls\\6.json", "ETAScreen",         6, 2),

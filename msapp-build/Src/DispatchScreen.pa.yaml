@@ -67,7 +67,7 @@ Screens:
             Y: =320
             Width: =300
             Height: =52
-            Text: ="🚕 Bestes Taxi finden"
+            Text: ="🚕 Taxi anfordern"
             Size: =15
             FontWeight: =FontWeight.Bold
             Color: =RGBA(255, 255, 255, 1)
@@ -79,17 +79,33 @@ Screens:
             RadiusTopRight: =8
             OnSelect: |
               =Set(pickupIdx, LookUp(gZoneMap, zone = ZoneDropdown.SelectedText.Value, idx));
-              ClearCollect(colScored,
-                  AddColumns(
-                      Filter(gTaxis, (Capacity - Occupied) >= PassengerSlider.Value),
-                      "Score", Abs(LookUp(gZoneMap, zone = Position, idx) - pickupIdx),
-                      "FreiePlaetze", Capacity - Occupied
-                  )
+              ClearCollect(
+                colScored,
+                AddColumns(
+                  Filter(gTaxis, Active And (Capacity - Occupied) >= Round(PassengerSlider.Value, 0)),
+                  "Score", Abs(LookUp(gZoneMap, zone = Position, idx) - pickupIdx),
+                  "FreiePlaetze", Capacity - Occupied
+                )
               );
               Set(gBestTaxi, First(Sort(colScored, Score, SortOrder.Ascending)));
-              If(!IsBlank(gBestTaxi),
-                  Set(gETA, Round(Abs(LookUp(gZoneMap, zone = gBestTaxi.Position, idx) - pickupIdx) * 0.8 / 30 * 60, 0))
-              )
+              If(
+                !IsBlank(gBestTaxi),
+                Set(gETA, Round(Abs(LookUp(gZoneMap, zone = gBestTaxi.Position, idx) - pickupIdx) * 0.8 / 30 * 60, 0)),
+                Set(gETA, 0)
+              );
+              Collect(
+                gTrips,
+                {
+                  TripId: Text(GUID()),
+                  PickupZone: ZoneDropdown.SelectedText.Value,
+                  Passengers: Round(PassengerSlider.Value, 0),
+                  Status: "open",
+                  RequestedAt: Now(),
+                  BestTaxi: If(IsBlank(gBestTaxi), "", gBestTaxi.FunkID),
+                  ETA: gETA
+                }
+              );
+              SaveData(gTrips, "petraTrips")
       - ResultCard:
           Control: Rectangle
           Properties:

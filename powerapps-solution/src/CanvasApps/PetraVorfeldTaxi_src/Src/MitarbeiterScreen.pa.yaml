@@ -363,6 +363,7 @@
                 petra_status:      100000000
               }
             );
+            Refresh(petra_trips);
 
             // Anzeige aktualisieren
             Set(

@@ -29,6 +29,7 @@
 
         // Standardwerte
         Set(gblMeineTaxi, Blank());
+        Set(gblMeineTaxiZone, "");
         Set(gblAktiveFahrt, Blank());
         Set(gblAbholzone, "");
         Set(gblZielzone, "");

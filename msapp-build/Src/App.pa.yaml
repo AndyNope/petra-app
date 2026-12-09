@@ -8,10 +8,23 @@ App:
           {zone:"A",idx:4},{zone:"B",idx:5},{zone:"C",idx:6},{zone:"D",idx:7},
           {zone:"T",idx:8},{zone:"G",idx:9},{zone:"P",idx:10},{zone:"W",idx:11}
       ));
-      ClearCollect(gTaxis, [
-          {ID:1,FunkID:"Taxi 1",Position:"E",Capacity:8,Occupied:0,Active:true},
-          {ID:2,FunkID:"Taxi 2",Position:"H",Capacity:8,Occupied:0,Active:true}
-      ]);
+      Clear(gTaxis);
+      LoadData(gTaxis, "petraTaxis", true);
+      Clear(gTrips);
+      LoadData(gTrips, "petraTrips", true);
+      If(
+        CountRows(gTrips) = 0,
+        ClearCollect(
+          gTrips,
+          [
+            {TripId:"T-001",PickupZone:"E",Passengers:1,Status:"open",RequestedAt:Now(),BestTaxi:"",ETA:0},
+            {TripId:"T-002",PickupZone:"F",Passengers:2,Status:"open",RequestedAt:Now(),BestTaxi:"",ETA:0},
+            {TripId:"T-003",PickupZone:"H",Passengers:1,Status:"open",RequestedAt:Now(),BestTaxi:"",ETA:0},
+            {TripId:"T-004",PickupZone:"I",Passengers:3,Status:"open",RequestedAt:Now(),BestTaxi:"",ETA:0},
+            {TripId:"T-005",PickupZone:"A",Passengers:1,Status:"open",RequestedAt:Now(),BestTaxi:"",ETA:0}
+          ]
+        )
+      );
       Set(gSelectedZone,"E");
       Set(gPassengers,1);
       Set(gBestTaxi,Blank());
@@ -19,3 +32,6 @@ App:
       Set(gVonZone,"E");
       Set(gNachZone,"H");
       Set(gETAResult,0);
+        Set(gLoggedInTaxi, Blank());
+        Set(gTaxiLoginZone, "E");
+        Set(gTripToComplete, Blank());

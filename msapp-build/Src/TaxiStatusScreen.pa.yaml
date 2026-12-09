@@ -2,6 +2,9 @@ Screens:
   TaxiStatusScreen:
     Properties:
       Fill: =RGBA(245, 247, 250, 1)
+      OnVisible: |
+        =LoadData(gTaxis, "petraTaxis", true);
+        LoadData(gTrips, "petraTrips", true)
     Children:
       - StatusHeaderLabel:
           Control: Label
@@ -17,30 +20,153 @@ Screens:
             Fill: =RGBA(0, 70, 127, 1)
             Align: =Align.Center
             VerticalAlign: =VerticalAlign.Middle
-      - TaxiCountLabel:
+      - LoginCardRect:
+          Control: Rectangle
+          Properties:
+            X: =24
+            Y: =96
+            Width: =Parent.Width - 48
+            Height: =150
+            Fill: =RGBA(255, 255, 255, 1)
+            BorderColor: =RGBA(209, 213, 219, 1)
+            BorderThickness: =1
+            RadiusBottomLeft: =12
+            RadiusBottomRight: =12
+            RadiusTopLeft: =12
+            RadiusTopRight: =12
+      - LoginTitleLabel:
           Control: Label
           Properties:
             X: =40
-            Y: =100
-            Width: =680
-            Height: =32
-            Text: ="Aktive Fahrzeuge: " & Text(CountRows(Filter(gTaxis, Active))) & " / " & Text(CountRows(gTaxis))
+            Y: =108
+            Width: =300
+            Height: =28
+            Text: ="Taxi anmelden"
+            Size: =15
+            FontWeight: =FontWeight.Bold
+            Color: =RGBA(0, 70, 127, 1)
+      - LoginRadioLabel:
+          Control: Label
+          Properties:
+            X: =40
+            Y: =142
+            Width: =120
+            Height: =24
+            Text: ="Funknummer"
+            Size: =13
+            Color: =RGBA(75, 85, 99, 1)
+      - LoginRadioInput:
+          Control: TextInput
+          Properties:
+            X: =160
+            Y: =136
+            Width: =220
+            Height: =36
+            PlaceholderText: ="z. B. 2121"
+            Default: =""
+      - LoginZoneLabel:
+          Control: Label
+          Properties:
+            X: =40
+            Y: =184
+            Width: =160
+            Height: =24
+            Text: ="Aktueller Standort"
+            Size: =13
+            Color: =RGBA(75, 85, 99, 1)
+      - LoginZoneDropdown:
+          Control: Dropdown
+          Properties:
+            X: =160
+            Y: =178
+            Width: =220
+            Height: =36
+            Items: =["E","F","H","I","A","B","C","D","T","G","P","W"]
+            Default: ="E"
+            OnChange: =Set(gTaxiLoginZone, LoginZoneDropdown.SelectedText.Value)
+      - LoginButton:
+          Control: Button
+          Properties:
+            X: =400
+            Y: =136
+            Width: =180
+            Height: =78
+            Text: =If(IsBlank(gLoggedInTaxi), "🚕 Anmelden", "Standort aktualisieren")
             Size: =14
+            FontWeight: =FontWeight.Bold
+            Color: =RGBA(255, 255, 255, 1)
+            Fill: =RGBA(0, 70, 127, 1)
+            HoverFill: =RGBA(0, 90, 160, 1)
+            RadiusBottomLeft: =10
+            RadiusBottomRight: =10
+            RadiusTopLeft: =10
+            RadiusTopRight: =10
+            OnSelect: |
+              =Set(varFunkID, Upper(Trim(LoginRadioInput.Text)));
+              If(
+                IsBlank(varFunkID),
+                Notify("Bitte Funknummer eingeben.", NotificationType.Warning),
+                Set(varTaxiVorhanden, LookUp(gTaxis, Upper(Trim(FunkID)) = varFunkID));
+                If(
+                  IsBlank(varTaxiVorhanden),
+                  Collect(
+                    gTaxis,
+                    {
+                      ID: CountRows(gTaxis) + 1,
+                      FunkID: varFunkID,
+                      Position: LoginZoneDropdown.SelectedText.Value,
+                      Capacity: 8,
+                      Occupied: 0,
+                      Active: true
+                    }
+                  ),
+                  Patch(
+                    gTaxis,
+                    varTaxiVorhanden,
+                    {
+                      Position: LoginZoneDropdown.SelectedText.Value,
+                      Active: true
+                    }
+                  )
+                );
+                SaveData(gTaxis, "petraTaxis");
+                Set(gLoggedInTaxi, LookUp(gTaxis, Upper(Trim(FunkID)) = varFunkID))
+              )
+      - CurrentLoginLabel:
+          Control: Label
+          Properties:
+            X: =40
+            Y: =256
+            Width: =Parent.Width - 80
+            Height: =26
+            Text: =If(IsBlank(gLoggedInTaxi), "Noch nicht angemeldet", "Angemeldet als " & gLoggedInTaxi.FunkID & " | Zone " & gLoggedInTaxi.Position)
+            Size: =13
             FontWeight: =FontWeight.Semibold
-            Color: =RGBA(50, 50, 50, 1)
-      - TaxiGallery:
+            Color: =RGBA(75, 85, 99, 1)
+      - OpenTripsTitleLabel:
+          Control: Label
+          Properties:
+            X: =40
+            Y: =294
+            Width: =680
+            Height: =28
+            Text: ="Offene Aufträge (" & Text(CountRows(Filter(gTrips, Status = "open"))) & ")"
+            Size: =15
+            FontWeight: =FontWeight.Bold
+            Color: =RGBA(0, 70, 127, 1)
+      - OpenTripsGallery:
           Control: Gallery
           Variant: BrowseLayout
           Properties:
-            X: =40
-            Y: =140
-            Width: =680
-            Height: =480
-            Items: =gTaxis
-            TemplateSize: =120
+            X: =24
+            Y: =330
+            Width: =Parent.Width - 48
+            Height: =300
+            Items: =Filter(gTrips, Status = "open")
+            TemplateSize: =92
             TemplatePadding: =8
           Children:
-            - TaxiCardRect:
+            - OpenTripCardRect:
                 Control: Rectangle
                 Properties:
                   X: =0
@@ -48,43 +174,77 @@ Screens:
                   Width: =Parent.TemplateWidth
                   Height: =Parent.TemplateHeight - 8
                   Fill: =RGBA(255, 255, 255, 1)
-                  BorderColor: =If(ThisItem.Active, RGBA(0, 140, 60, 1), RGBA(200, 200, 200, 1))
-                  BorderThickness: =2
-                  RadiusBottomLeft: =8
-                  RadiusBottomRight: =8
-                  RadiusTopLeft: =8
-                  RadiusTopRight: =8
-            - TaxiFunkLabel:
+                  BorderColor: =RGBA(209, 213, 219, 1)
+                  BorderThickness: =1
+                  RadiusBottomLeft: =10
+                  RadiusBottomRight: =10
+                  RadiusTopLeft: =10
+                  RadiusTopRight: =10
+            - OpenTripRouteLabel:
                 Control: Label
                 Properties:
                   X: =16
                   Y: =10
-                  Width: =400
-                  Height: =32
-                  Text: =ThisItem.FunkID
-                  Size: =16
-                  FontWeight: =FontWeight.Bold
-                  Color: =RGBA(0, 70, 127, 1)
-            - TaxiStatusBadge:
-                Control: Label
-                Properties:
-                  X: =16
-                  Y: =46
-                  Width: =200
-                  Height: =28
-                  Text: =If(ThisItem.Active, "🟢 Aktiv", "🔴 Inaktiv")
-                  Size: =13
-                  Color: =If(ThisItem.Active, RGBA(0, 140, 60, 1), RGBA(200, 30, 30, 1))
-            - TaxiZoneLabel:
-                Control: Label
-                Properties:
-                  X: =16
-                  Y: =78
-                  Width: =300
+                  Width: =360
                   Height: =26
-                  Text: ="Zone: " & ThisItem.Position & "  |  Freie Plätze: " & Text(ThisItem.Capacity - ThisItem.Occupied)
+                  Text: ="Abholung: Zone " & ThisItem.PickupZone & " | " & Text(ThisItem.Passengers) & " Pers."
+                  Size: =14
+                  FontWeight: =FontWeight.Bold
+                  Color: =RGBA(17, 24, 39, 1)
+            - OpenTripMetaLabel:
+                Control: Label
+                Properties:
+                  X: =16
+                  Y: =38
+                  Width: =360
+                  Height: =20
+                  Text: ="Auftrag #" & ThisItem.TripId
+                  Size: =11
+                  Color: =RGBA(107, 114, 128, 1)
+            - AcceptTripButton:
+                Control: Button
+                Properties:
+                  X: =Parent.TemplateWidth - 132
+                  Y: =22
+                  Width: =112
+                  Height: =40
+                  Text: ="Annehmen"
                   Size: =13
-                  Color: =RGBA(70, 70, 70, 1)
+                  FontWeight: =FontWeight.Bold
+                  Color: =RGBA(255, 255, 255, 1)
+                  Fill: =RGBA(0, 140, 60, 1)
+                  HoverFill: =RGBA(0, 160, 70, 1)
+                  RadiusBottomLeft: =8
+                  RadiusBottomRight: =8
+                  RadiusTopLeft: =8
+                  RadiusTopRight: =8
+                  DisplayMode: =If(
+                          IsBlank(gLoggedInTaxi) Or ThisItem.Passengers > (gLoggedInTaxi.Capacity - gLoggedInTaxi.Occupied),
+                          DisplayMode.Disabled,
+                          DisplayMode.Edit
+                        )
+                  OnSelect: |
+                    =Set(gTripToComplete, ThisItem);
+                    Patch(
+                        gTrips,
+                        ThisItem,
+                        {
+                            Status: "accepted",
+                            AssignedTaxi: gLoggedInTaxi.FunkID
+                        }
+                    );
+                      Patch(
+                        gTaxis,
+                        LookUp(gTaxis, Upper(Trim(FunkID)) = Upper(Trim(gLoggedInTaxi.FunkID))),
+                        {
+                          Occupied: Min(gLoggedInTaxi.Capacity, gLoggedInTaxi.Occupied + ThisItem.Passengers),
+                          Active: true,
+                          Position: gLoggedInTaxi.Position
+                        }
+                      );
+                      SaveData(gTrips, "petraTrips");
+                      SaveData(gTaxis, "petraTaxis");
+                      Set(gLoggedInTaxi, LookUp(gTaxis, Upper(Trim(FunkID)) = Upper(Trim(gLoggedInTaxi.FunkID))))
       - StatusBackButton:
           Control: Button
           Properties:

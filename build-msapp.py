@@ -13,7 +13,10 @@ import shutil
 BUILD_DIR = os.path.dirname(os.path.abspath(__file__)) + "/msapp-build"
 SOLUTION_IN = os.path.dirname(os.path.abspath(__file__)) + "/powerapps-solution/Petra_1_0_0_0.zip"
 SOLUTION_OUT = os.path.dirname(os.path.abspath(__file__)) + "/powerapps-solution/Petra_1_0_0_1.zip"
-MSAPP_NAME = "CanvasApps/petra_petra_5b88e_DocumentUri.msapp"
+MSAPP_NAMES = {
+    "CanvasApps/petra_petra_5b88e_DocumentUri.msapp",
+    "CanvasApps/petra_petraphone_86e7a_DocumentUri.msapp",
+}
 
 
 def make_screen_control(name, unique_id, title=None, index=0):
@@ -155,7 +158,7 @@ def pack_msapp():
 
 
 def pack_solution(msapp_bytes):
-    """Create a new solution ZIP, replacing the tablet .msapp."""
+    """Create a new solution ZIP, replacing all Canvas app payloads we manage."""
     with zipfile.ZipFile(SOLUTION_IN, "r") as zin:
         all_names = zin.namelist()
 
@@ -163,9 +166,9 @@ def pack_solution(msapp_bytes):
     with zipfile.ZipFile(SOLUTION_IN, "r") as zin:
         with zipfile.ZipFile(out_buf, "w", zipfile.ZIP_DEFLATED) as zout:
             for item in zin.infolist():
-                if item.filename == MSAPP_NAME:
+                if item.filename in MSAPP_NAMES:
                     zout.writestr(item, msapp_bytes)
-                    print(f"  Replaced {MSAPP_NAME}")
+                    print(f"  Replaced {item.filename}")
                 else:
                     zout.writestr(item, zin.read(item.filename))
                     print(f"  Kept {item.filename}")

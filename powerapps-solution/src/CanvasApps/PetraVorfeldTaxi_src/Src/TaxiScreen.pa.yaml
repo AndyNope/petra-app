@@ -2,26 +2,31 @@
     Properties:
       Fill: =RGBA(241, 245, 249, 1)
       OnVisible: |-
-        =// Offene Fahrten laden (Status = ausstehend)
+        =// Ausstehende Fahrten laden und Felder für UI mappen
+        Refresh(petra_trips);
         ClearCollect(
           colOffeneFahrten,
-          Filter(
-            petra_trips,
-            petra_status = 100000000,
-            {
-              id:         petra_tripid,
-              auftragsnr: petra_name,
-              abholzone:  petra_pickupzone_formatted,
-              zielzone:   petra_dropoffzone_formatted,
-              personen:   petra_passengers,
-              status:     petra_status
-            }
+          AddColumns(
+            Filter(petra_trips, petra_status = 100000000 Or (IsBlank(petra_status) And IsBlank(petra_taxi) And IsBlank(petra_completedat))),
+            id,
+            petra_tripid,
+            auftragsnr,
+            petra_name,
+            abholzone,
+            petra_pickupzone_formatted,
+            zielzone,
+            petra_dropoffzone_formatted,
+            personen,
+            petra_passengers,
+            status,
+            petra_status
           )
         );
 
         // Aktive Fahrt dieses Taxis ermitteln
         If(
           Not(IsBlank(gblMeineTaxi)),
+          Set(gblMeineTaxiZone, gblMeineTaxi.position);
           Set(
             gblAktiveFahrt,
             LookUp(
@@ -35,8 +40,42 @@
                 personen:   petra_passengers
               }
             )
-          )
+          ),
+          Set(gblMeineTaxiZone, "");
+          Set(gblAktiveFahrt, Blank())
         );
+
+    - tmrTaxiRefresh:
+        Control: Timer
+        Properties:
+          Visible: =false
+          Duration: =5000
+          AutoStart: =Not(IsBlank(gblMeineTaxi))
+          Repeat: =true
+          Start: =Not(IsBlank(gblMeineTaxi))
+          OnTimerEnd: |-
+            =Refresh(petra_trips);
+            If(
+              Not(IsBlank(gblMeineTaxi)) And IsBlank(gblAktiveFahrt),
+              ClearCollect(
+                colOffeneFahrten,
+                AddColumns(
+                  Filter(petra_trips, petra_status = 100000000 Or (IsBlank(petra_status) And IsBlank(petra_taxi) And IsBlank(petra_completedat))),
+                  id,
+                  petra_tripid,
+                  auftragsnr,
+                  petra_name,
+                  abholzone,
+                  petra_pickupzone_formatted,
+                  zielzone,
+                  petra_dropoffzone_formatted,
+                  personen,
+                  petra_passengers,
+                  status,
+                  petra_status
+                )
+              )
+            )
 
     Children:
 
@@ -69,12 +108,59 @@
         Properties:
           X: =56
           Y: =16
-          Width: =App.Width - 72
+          Width: =App.Width - 160
           Height: =32
           Text: ="Taxi"
           Color: =RGBA(255, 255, 255, 1)
           Size: =17
           FontWeight: =FontWeight.Bold
+
+    - btnAbmeldenT:
+        Control: Button
+        Properties:
+          Visible: =Not(IsBlank(gblMeineTaxi))
+          X: =App.Width - 96
+          Y: =12
+          Width: =84
+          Height: =40
+          Text: ="Abmelden"
+          Size: =12
+          FontWeight: =FontWeight.Semibold
+          Color: =RGBA(255, 255, 255, 1)
+          Fill: =RGBA(0, 0, 0, 0.18)
+          BorderColor: =RGBA(0, 0, 0, 0)
+          RadiusTopLeft: =8
+          RadiusTopRight: =8
+          RadiusBottomLeft: =8
+          RadiusBottomRight: =8
+          OnSelect: |-
+            =Patch(
+              petra_taxis,
+              LookUp(petra_taxis, petra_taxiid = gblMeineTaxi.id),
+              {petra_active: false}
+            );
+            Set(gblMeineTaxi, Blank());
+            Set(gblMeineTaxiZone, "");
+            Set(gblAktiveFahrt, Blank());
+            Reset(txtFunkID);
+            ClearCollect(
+              colOffeneFahrten,
+              AddColumns(
+                Filter(petra_trips, petra_status = 100000000 Or (IsBlank(petra_status) And IsBlank(petra_taxi) And IsBlank(petra_completedat))),
+                id,
+                petra_tripid,
+                auftragsnr,
+                petra_name,
+                abholzone,
+                petra_pickupzone_formatted,
+                zielzone,
+                petra_dropoffzone_formatted,
+                personen,
+                petra_passengers,
+                status,
+                petra_status
+              )
+            );
 
     # ── Taxi-Anmeldung / Position ──────────────────────────────────────────────
     - lblMeinePosition:
@@ -169,38 +255,90 @@
           RadiusTopRight: =12
           RadiusBottomLeft: =12
           RadiusBottomRight: =12
-          DisplayMode: =If(gblMeineTaxiZone <> "", DisplayMode.Edit, DisplayMode.Disabled)
+          DisplayMode: =If(
+                  IsBlank(gblMeineTaxi),
+                  If(gblMeineTaxiZone <> "" And Not(IsBlank(Trim(txtFunkID.Text))), DisplayMode.Edit, DisplayMode.Disabled),
+                  If(gblMeineTaxiZone <> "", DisplayMode.Edit, DisplayMode.Disabled)
+                )
           OnSelect: |-
             =If(
               IsBlank(gblMeineTaxi),
-              // Neues Taxi anlegen oder vorhandenes reaktivieren
+              // Taxi via Funk-ID anlegen oder reaktivieren
+              Set(varFunkID, Upper(Trim(txtFunkID.Text)));
+              Set(varTaxiVorhanden, LookUp(petra_taxis, Upper(Trim(petra_name)) = varFunkID));
+              Patch(
+                petra_taxis,
+                Coalesce(varTaxiVorhanden, Defaults(petra_taxis)),
+                {
+                  petra_name:     varFunkID,
+                  petra_position: LookUp(colZonenKarte, z = gblMeineTaxiZone, idx),
+                  petra_active:   true,
+                  petra_occupied: Coalesce(varTaxiVorhanden.petra_occupied, 0),
+                  petra_capacity: Coalesce(varTaxiVorhanden.petra_capacity, 8),
+                  petra_lastseen: Now()
+                }
+              );
+              Refresh(petra_taxis);
+              Set(
+                varTaxiGespeichert,
+                LookUp(petra_taxis, Upper(Trim(petra_name)) = varFunkID)
+              );
               Set(
                 gblMeineTaxi,
-                Patch(
-                  petra_taxis,
-                  LookUp(petra_taxis, petra_name = Trim(txtFunkID.Text)) ?? Defaults(petra_taxis),
-                  {
-                    petra_name:     Trim(txtFunkID.Text),
-                    petra_position: LookUp(colZonenKarte, z = gblMeineTaxiZone, idx),
-                    petra_active:   true,
-                    petra_occupied: 0,
-                    petra_capacity: 8,
-                    petra_lastseen: Now()
-                  }
-                )
+                {
+                  id:       varTaxiGespeichert.petra_taxiid,
+                  radio_id: varTaxiGespeichert.petra_name,
+                  position: gblMeineTaxiZone,
+                  occupied: Coalesce(varTaxiGespeichert.petra_occupied, 0),
+                  capacity: Coalesce(varTaxiGespeichert.petra_capacity, 8)
+                }
               ),
               // Bestehende Position aktualisieren
               Patch(
                 petra_taxis,
+                LookUp(petra_taxis, petra_taxiid = gblMeineTaxi.id),
+                {
+                  petra_name:     gblMeineTaxi.radio_id,
+                  petra_position: LookUp(colZonenKarte, z = gblMeineTaxiZone, idx),
+                  petra_active:   true,
+                  petra_lastseen: Now()
+                }
+              );
+              Refresh(petra_taxis);
+              Set(
+                varTaxiGespeichert,
+                LookUp(petra_taxis, petra_taxiid = gblMeineTaxi.id)
+              );
+              Set(
                 gblMeineTaxi,
                 {
-                  petra_position: LookUp(colZonenKarte, z = gblMeineTaxiZone, idx),
-                  petra_lastseen: Now()
+                  id:       varTaxiGespeichert.petra_taxiid,
+                  radio_id: varTaxiGespeichert.petra_name,
+                  position: gblMeineTaxiZone,
+                  occupied: Coalesce(varTaxiGespeichert.petra_occupied, 0),
+                  capacity: Coalesce(varTaxiGespeichert.petra_capacity, 8)
                 }
               )
             );
             // Offene Fahrten neu laden
-            ClearCollect(colOffeneFahrten, Filter(petra_trips, petra_status = 100000000));
+            ClearCollect(
+              colOffeneFahrten,
+              AddColumns(
+                Filter(petra_trips, petra_status = 100000000 Or (IsBlank(petra_status) And IsBlank(petra_taxi) And IsBlank(petra_completedat))),
+                id,
+                petra_tripid,
+                auftragsnr,
+                petra_name,
+                abholzone,
+                petra_pickupzone_formatted,
+                zielzone,
+                petra_dropoffzone_formatted,
+                personen,
+                petra_passengers,
+                status,
+                petra_status
+              )
+            );
 
     # ── Aktive Fahrt ──────────────────────────────────────────────────────────
     - RectAktiveFahrtT:
@@ -265,7 +403,7 @@
           OnSelect: |-
             =Patch(
               petra_trips,
-              gblAktiveFahrt,
+              LookUp(petra_trips, petra_tripid = gblAktiveFahrt.id),
               {
                 petra_status:      100000002,
                 petra_completedat: Now()
@@ -273,13 +411,31 @@
             );
             Patch(
               petra_taxis,
-              LookUp(petra_taxis, petra_taxiid = gblMeineTaxi.petra_taxiid),
+              LookUp(petra_taxis, petra_taxiid = gblMeineTaxi.id),
               {
                 petra_occupied: 0
               }
             );
+            Set(gblMeineTaxi, Patch(gblMeineTaxi, {occupied: 0}));
             Set(gblAktiveFahrt, Blank());
-            ClearCollect(colOffeneFahrten, Filter(petra_trips, petra_status = 100000000));
+            ClearCollect(
+              colOffeneFahrten,
+              AddColumns(
+                Filter(petra_trips, petra_status = 100000000 Or (IsBlank(petra_status) And IsBlank(petra_taxi) And IsBlank(petra_completedat))),
+                id,
+                petra_tripid,
+                auftragsnr,
+                petra_name,
+                abholzone,
+                petra_pickupzone_formatted,
+                zielzone,
+                petra_dropoffzone_formatted,
+                personen,
+                petra_passengers,
+                status,
+                petra_status
+              )
+            );
 
     - btnStornieren:
         Control: Button
@@ -302,11 +458,28 @@
           OnSelect: |-
             =Patch(
               petra_trips,
-              gblAktiveFahrt,
+              LookUp(petra_trips, petra_tripid = gblAktiveFahrt.id),
               {petra_status: 100000003}
             );
             Set(gblAktiveFahrt, Blank());
-            ClearCollect(colOffeneFahrten, Filter(petra_trips, petra_status = 100000000));
+            ClearCollect(
+              colOffeneFahrten,
+              AddColumns(
+                Filter(petra_trips, petra_status = 100000000 Or (IsBlank(petra_status) And IsBlank(petra_taxi) And IsBlank(petra_completedat))),
+                id,
+                petra_tripid,
+                auftragsnr,
+                petra_name,
+                abholzone,
+                petra_pickupzone_formatted,
+                zielzone,
+                petra_dropoffzone_formatted,
+                personen,
+                petra_passengers,
+                status,
+                petra_status
+              )
+            );
 
     # ── Offene Fahrten-Liste ───────────────────────────────────────────────────
     - lblOffeneTitel:
@@ -350,6 +523,7 @@
               RadiusBottomRight: =10
               BorderColor: =RGBA(229, 231, 235, 1)
               BorderThickness: =1
+              OnSelect: =Select(btnAnnehmen)
 
         - lblFahrtRoute:
             Control: Label
@@ -390,9 +564,9 @@
             Control: Button
             Properties:
               X: =App.Width - 148
-              Y: =52
+              Y: =46
               Width: =120
-              Height: =44
+              Height: =48
               Text: ="Annehmen"
               Size: =14
               FontWeight: =FontWeight.Bold
@@ -403,32 +577,54 @@
               RadiusTopRight: =8
               RadiusBottomLeft: =8
               RadiusBottomRight: =8
+              DisplayMode: =If(IsBlank(gblMeineTaxi), DisplayMode.Disabled, DisplayMode.Edit)
               OnSelect: |-
-                =// Fahrt annehmen
-                Patch(
-                  petra_trips,
-                  LookUp(petra_trips, petra_tripid = ThisItem.id),
-                  {
-                    petra_status:      100000001,
-                    petra_taxi:        LookUp(petra_taxis, petra_taxiid = gblMeineTaxi.petra_taxiid),
-                    petra_acceptedat:  Now(),
-                    petra_overflowwarning: ThisItem.personen > 8
-                  }
+                =If(
+                  IsBlank(gblMeineTaxi),
+                  Notify("Bitte zuerst Taxi anmelden.", NotificationType.Warning),
+                  Patch(
+                    petra_trips,
+                    LookUp(petra_trips, petra_tripid = ThisItem.id),
+                    {
+                      petra_status:      100000001,
+                      petra_taxi:        LookUp(petra_taxis, petra_taxiid = gblMeineTaxi.id),
+                      petra_acceptedat:  Now(),
+                      petra_overflowwarning: ThisItem.personen > 8
+                    }
+                  );
+                  Refresh(petra_trips);
+                  Patch(
+                    petra_taxis,
+                    LookUp(petra_taxis, petra_taxiid = gblMeineTaxi.id),
+                    {petra_occupied: ThisItem.personen}
+                  );
+                  Set(gblMeineTaxi, Patch(gblMeineTaxi, {occupied: ThisItem.personen}));
+                  Set(
+                    gblAktiveFahrt,
+                    {
+                      id:         ThisItem.id,
+                      auftragsnr: ThisItem.auftragsnr,
+                      abholzone:  ThisItem.abholzone,
+                      zielzone:   ThisItem.zielzone,
+                      personen:   ThisItem.personen
+                    }
+                  );
+                  ClearCollect(
+                    colOffeneFahrten,
+                    AddColumns(
+                      Filter(petra_trips, petra_status = 100000000 Or (IsBlank(petra_status) And IsBlank(petra_taxi) And IsBlank(petra_completedat))),
+                      id,
+                      petra_tripid,
+                      auftragsnr,
+                      petra_name,
+                      abholzone,
+                      petra_pickupzone_formatted,
+                      zielzone,
+                      petra_dropoffzone_formatted,
+                      personen,
+                      petra_passengers,
+                      status,
+                      petra_status
+                    )
+                  )
                 );
-                // Taxi als belegt markieren
-                Patch(
-                  petra_taxis,
-                  LookUp(petra_taxis, petra_taxiid = gblMeineTaxi.petra_taxiid),
-                  {petra_occupied: ThisItem.personen}
-                );
-                Set(
-                  gblAktiveFahrt,
-                  {
-                    id:         ThisItem.id,
-                    auftragsnr: ThisItem.auftragsnr,
-                    abholzone:  ThisItem.abholzone,
-                    zielzone:   ThisItem.zielzone,
-                    personen:   ThisItem.personen
-                  }
-                );
-                ClearCollect(colOffeneFahrten, Filter(petra_trips, petra_status = 100000000));
