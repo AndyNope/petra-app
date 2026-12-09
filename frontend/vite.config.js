@@ -42,7 +42,7 @@ function deployBackendPlugin() {
       console.log('  └── api/                   <- Backend PHP')
       console.log('\n  Hochladen: dist/* -> httpdocs/')
       console.log('  Frontend ruft /api relativ auf — kein Domain-Eintrag noetig.')
-      console.log('  Dann auf Server: httpdocs/api/.env.local mit DB-Zugangsdaten erstellen.\n')
+      console.log('  DB_HOST, DB_NAME, DB_USER und DB_PASS als PHP-Umgebungsvariablen in Plesk setzen.\n')
     },
   }
 }

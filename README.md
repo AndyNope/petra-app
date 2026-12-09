@@ -65,6 +65,26 @@ VITE_API_URL=https://ihre-domain.ch/api npm run build
 Den Inhalt von `frontend/dist/` in eine Subdomain (z. B. `app.ihre-domain.ch/`) laden
 oder im gleichen Webroot unter einem Unterordner.
 
+### Automatisches GitHub-Deployment
+
+Der Workflow `.github/workflows/deploy.yml` baut Frontend und API und deployed
+`frontend/dist/` bei jedem Push auf `main`. Er kann auch manuell über den
+GitHub-Actions-Tab gestartet werden. Lege dafür folgende **Repository Actions
+Secrets** an:
+
+| Secret | Wert |
+|---|---|
+| `FTP_SERVER` | FTP-Hostname ohne `ftp://` oder `ftps://` |
+| `FTP_SERVER_DIR` | Ziel-Webroot des FTP-Benutzers, z. B. `httpdocs/` |
+| `FTP_USERNAME` | FTP-Benutzername |
+| `FTP_PASSWORD` | FTP-Passwort |
+
+Der Workflow verwendet verschlüsseltes FTPS mit Zertifikatsprüfung (Port 21).
+Die `FTP_SERVER_DIR`-Angabe wird automatisch mit einem abschließenden `/`
+normalisiert. Die Datenbank-Zugangsdaten müssen separat in Plesk als PHP-
+Umgebungsvariablen (`DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASS`) gesetzt sein.
+Umgebungsdateien werden vom FTP-Sync ausgeschlossen.
+
 ## API-Uebersicht
 
 | Methode | Pfad                        | Beschreibung                        |

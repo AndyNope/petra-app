@@ -18,7 +18,7 @@ try {
     $taxis = $pdo->query(
         "SELECT id, radio_id, position, capacity, occupied, last_seen,
                 (capacity - occupied) AS free_seats
-         FROM taxis WHERE active = 1 ORDER BY radio_id"
+         FROM taxis WHERE active = 1 ORDER BY last_seen DESC, radio_id"
     )->fetchAll();
 
     // Auftraege nach Status

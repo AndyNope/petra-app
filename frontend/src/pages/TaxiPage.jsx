@@ -181,7 +181,7 @@ export default function TaxiPage() {
     } catch { /* Netz-Fehler ignorieren beim Polling */ }
   }, [taxi])
 
-  usePolling(fetchTrips, 10000, !!taxi)
+  usePolling(fetchTrips, 5000, !!taxi)
 
   async function handleAccept(tripId) {
     setAccepting(true)
