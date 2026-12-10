@@ -237,16 +237,20 @@ export default function DispatchPage() {
     </div>
   )
 
+  const legend = (
+    <div aria-label="Kartenlegende" className="flex flex-wrap gap-1.5 text-[11px] font-bold">
+      <span className="rounded-full bg-white/95 px-2.5 py-1 shadow"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-emerald-500" />frei</span>
+      <span className="rounded-full bg-white/95 px-2.5 py-1 shadow"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-amber-500" />besetzt</span>
+      <span className="rounded-full bg-white/95 px-2.5 py-1 shadow"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-amber-300" />Auftrag</span>
+      <span className="rounded-full bg-white/95 px-2.5 py-1 shadow">gestrichelt = geschätzt, kein GPS</span>
+    </div>
+  )
+
   return (
     <div className={mapOnly ? 'fixed inset-0 z-30 bg-slate-200' : mapVisible ? 'map-layout' : ''}>
       <div id="dispatch-map" className={mapOnly ? 'relative h-full w-full' : mapVisible ? 'map-layout-map' : 'hidden'}>
         <AirportMap className="h-full w-full" taxis={mapTaxis} orders={mapOrders} focusKey="dispatch">
-          {!mapOnly && <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
-            <span className="rounded-full bg-white/95 px-2.5 py-1 shadow"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-emerald-500" />frei</span>
-            <span className="rounded-full bg-white/95 px-2.5 py-1 shadow"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-amber-500" />besetzt</span>
-            <span className="rounded-full bg-white/95 px-2.5 py-1 shadow"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-amber-300" />Auftrag</span>
-            <span className="rounded-full bg-white/95 px-2.5 py-1 shadow">gestrichelt = geschätzt, kein GPS</span>
-          </div>}
+          {!mapOnly && legend}
         </AirportMap>
         {mapOnly && (
           <>
@@ -256,8 +260,9 @@ export default function DispatchPage() {
             <div className="absolute right-16 top-16 w-[calc(100%-5rem)] max-w-sm sm:top-3">
               {statistics}
             </div>
-            <div className="absolute bottom-8 left-3 right-3">
+            <div className="absolute bottom-8 left-3 right-3 space-y-2">
               <ErrorMessage message={error || soundError} />
+              {legend}
             </div>
           </>
         )}
