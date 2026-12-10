@@ -6,8 +6,8 @@ SET time_zone = '+01:00';
 
 CREATE TABLE IF NOT EXISTS taxis (
     id          INT AUTO_INCREMENT PRIMARY KEY,
-    radio_id    VARCHAR(20) NOT NULL UNIQUE COMMENT 'Funknummer des Fahrers',
-    vehicle_number VARCHAR(20) NULL COMMENT 'Optionale Fahrzeugnummer',
+    radio_id    VARCHAR(20) NULL COMMENT 'Optionale Funknummer',
+    vehicle_number VARCHAR(20) NULL UNIQUE COMMENT 'Fahrzeugnummer',
     driver_employee_number VARCHAR(32) NULL,
     driver_first_name VARCHAR(60) NULL,
     driver_last_name VARCHAR(60) NULL,
@@ -71,6 +71,9 @@ CREATE TABLE IF NOT EXISTS trips (
     accepted_at     TIMESTAMP   NULL,
     arrived_at      TIMESTAMP   NULL,
     started_at      TIMESTAMP   NULL,
+    approach_start_zone VARCHAR(5) NULL,
+    approach_start_detail VARCHAR(20) NULL,
+    route_estimate_valid TINYINT(1) NOT NULL DEFAULT 0,
     completed_at    TIMESTAMP   NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

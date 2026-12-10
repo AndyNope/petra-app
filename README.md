@@ -50,6 +50,17 @@ docker compose up --build
    `backend/migrations/2026-12-09_identity_capacity_trip-status.sql` ausführen.
 4. Für bestehende Installationen vor dem Deploy zusätzlich einmal
    `backend/migrations/2026-12-10_vehicle_number.sql` ausführen.
+5. Vor dem Deploy der Fahrzeugkennung `backend/migrations/2026-12-10_vehicle_identity_route.sql`
+   einmal ausführen. Zuerst ein Backup erstellen und doppelte Fahrzeugnummern prüfen:
+
+   ```sql
+   SELECT vehicle_number, COUNT(*) FROM taxis
+   WHERE vehicle_number IS NOT NULL GROUP BY vehicle_number HAVING COUNT(*) > 1;
+   ```
+
+   Doppelte Nummern vor der Migration klären. Die Migration ändert zwei Tabellen und
+   ist nicht wiederholbar; nach einem Fehler den tatsächlichen Tabellenstand prüfen.
+   Neue Installationen benötigen nur das aktuelle `docker/init.sql`.
 
 ### Backend
 
@@ -129,7 +140,9 @@ Platzkette: `E – F – H – I – A – B – C – D – T – G – P – W
 ## Kapazitaetswarnung
 
 - Sitzplatzkapazitaet je Taxi (1–16; konfigurierbar bei der Anmeldung).
-- Eine optionale Fahrzeugnummer kann getrennt von der Funknummer erfasst werden.
+- Die Fahrzeugnummer ist die eindeutige Taxi-Kennung und bei der Anmeldung Pflicht.
+  Eine Funknummer kann optional ergänzt werden. Bestehende aktive Anmeldungen ohne
+  Fahrzeugnummer müssen diese ergänzen; zugewiesene Fahrten bleiben dabei erhalten.
 - Der Fahrer kann bewusst einen Auftrag annehmen, auch wenn die Kapazitaet ueberschritten ist.
 - Solche Auftraege werden mit `overflow_warning = 1` markiert und in der UI rot gekennzeichnet.
 
@@ -163,7 +176,7 @@ Authentifizierung/Autorisierung (z. B. Unternehmens-SSO) erforderlich.
   Objekt-ID korrigiert. Die Zuordnung wurde mit der AOP-Karte abgeglichen.
 - **Nicht fuer sicherheitskritische Zwecke** und nicht zur Navigation gedacht.
 
-Karte, `airportMap.js` und `backend/config/stand_coordinates.php` neu erzeugen:
+Karte, `airportMap.js`, `airportRoads.json` und `backend/config/stand_coordinates.php` neu erzeugen:
 
 ```bash
 python3 tools/build_airport_map.py            # nutzt den Cache in tools/osm-cache/
@@ -189,6 +202,22 @@ Standortfreigabe. Nach einem Reload wird ein aktiviertes GPS wieder aufgenommen.
 - **Ohne Signal** gilt ebenfalls der Standplatz. Ein gespeicherter Fix, der aelter
   als 2 Minuten ist (z. B. nach geschlossenem Tab), wird ignoriert.
 - „GPS aus" und „Abmelden" loeschen den Fix sofort.
+- Bei einem eindeutig zugewiesenen Auftrag meldet GPS die Ankunft automatisch,
+  wenn zwei mindestens zwei Sekunden auseinanderliegende Messungen mit hoechstens
+  25 m Genauigkeitsradius innerhalb von 25 m um einen bekannten Abholstand liegen.
+  Die manuelle Ankunftsbestaetigung bleibt moeglich und aktualisiert ebenfalls
+  den gespeicherten Standplatz.
+
+**Strassenschaetzung ohne GPS:** Dispo und Passagier sehen bei einem eindeutig
+zugewiesenen Auftrag eine markierte Positionsschaetzung mit 30 km/h entlang
+verbundener OSM-Strassen. Start und Ziel muessen bekannte Standpositionen sein
+und hoechstens 100 m vom jeweiligen Strassenabschnitt liegen. Die OSM-Daten sind
+auf dem Vorfeld oft unvollstaendig; fehlt eine gerichtete Verbindung, bei mehreren
+aktiven Auftraegen oder veralteter Taxi-Verbindung wird nur der letzte Standplatz
+angezeigt. Eine Standortkorrektur oder GPS-Aktualisierung beendet die bisherige
+Schaetzung; nach einer bestaetigten Abholung kann sie erneut beginnen. Der Marker
+bleibt vor dem Ziel stehen, bis die Ankunft bestaetigt wird.
+Das ist weder ein tatsaechlicher Standort noch eine Navigationsanweisung.
 
 **Sortierung der offenen Auftraege**
 

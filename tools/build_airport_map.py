@@ -6,6 +6,7 @@ Erzeugt aus einem einmaligen OSM-Auszug (ODbL) drei Dateien:
   frontend/public/map.svg               Karte, 1 SVG-Einheit = 1 Meter, Norden oben
   frontend/src/data/airportMap.js       Projektion + Standplatz-Koordinaten (Frontend)
   backend/config/stand_coordinates.php  Standplatz-Koordinaten (Backend-Sortierung)
+  frontend/src/data/airportRoads.json   OSM-Strassennetz fuer Positionsschaetzungen
 
 Die Projektion ist eine lokale Tangentialebene mit The Circle als Fixpunkt:
 
@@ -36,6 +37,7 @@ CACHE_DIR = Path(__file__).resolve().parent / 'osm-cache'
 SVG_OUT = ROOT / 'frontend' / 'public' / 'map.svg'
 JS_OUT = ROOT / 'frontend' / 'src' / 'data' / 'airportMap.js'
 PHP_OUT = ROOT / 'backend' / 'config' / 'stand_coordinates.php'
+ROADS_OUT = ROOT / 'frontend' / 'src' / 'data' / 'airportRoads.json'
 CATALOG = ROOT / 'frontend' / 'src' / 'data' / 'standCatalog.json'
 
 # Fixpunkt: The Circle (gleicher Punkt wie der GPS-Geofence der App).
@@ -713,6 +715,7 @@ def build(refresh: bool) -> None:
 
     write_js(stands)
     write_php(stands)
+    write_roads(data['highways'])
 
     total_points = sum(layer.points for layer in layers.values())
     print(f'map.svg: {SVG_OUT.stat().st_size / 1024:.0f} KB, {total_points} Stützpunkte, OSM-Stand {timestamp}')
@@ -721,6 +724,39 @@ def build(refresh: bool) -> None:
     print(f'Standplätze: {len(stands)} ({sum(1 for s in stands.values() if s["estimated"])} geschätzt)')
     for note in stand_notes:
         print('  Hinweis:', note)
+
+
+def write_roads(highways: dict) -> None:
+    allowed = {'service', 'unclassified', 'residential', 'tertiary', 'secondary', 'primary', 'living_street'}
+    points: dict[int, tuple[float, float]] = {}
+    edges = []
+    for way in highways['elements']:
+        tags = way.get('tags', {})
+        nodes, geometry = way.get('nodes', []), way.get('geometry', [])
+        if (way['type'] != 'way' or tags.get('highway') not in allowed or tags.get('area') == 'yes'
+                or tags.get('access') == 'no' or tags.get('motor_vehicle') == 'no'
+                or tags.get('motorcar') == 'no' or len(nodes) != len(geometry) or len(nodes) < 2):
+            continue
+        projected = geometry_points(geometry)
+        if not touches_map(projected, 100):
+            continue
+        points.update(zip(nodes, projected))
+        direction = tags.get('oneway', '')
+        if not direction and tags.get('junction') == 'roundabout':
+            direction = 'yes'
+        if direction not in {'', 'yes', '1', 'true', '-1', 'no', '0', 'false'}:
+            continue
+        for a, b in zip(nodes, nodes[1:]):
+            if a == b:
+                continue
+            edges.append((a, b, -1 if direction == '-1' else 1 if direction in {'yes', '1', 'true'} else 0))
+
+    indexes = {node: i for i, node in enumerate(points)}
+    data = {
+        'nodes': [[round(x, 2), round(y, 2)] for x, y in points.values()],
+        'edges': [[indexes[a], indexes[b], direction] for a, b, direction in edges],
+    }
+    ROADS_OUT.write_text(json.dumps(data, separators=(',', ':')) + '\n', encoding='utf-8')
 
 
 def write_js(stands: dict) -> None:

@@ -36,6 +36,12 @@ function fetchTrip(PDO $pdo, int $tripId): array|false
         "SELECT t.*,
                 tx.radio_id AS taxi_radio_id,
                 tx.vehicle_number AS taxi_vehicle_number,
+                (SELECT COUNT(*) FROM trips active_trip
+                 WHERE active_trip.taxi_id = t.taxi_id
+                   AND active_trip.status IN ('accepted', 'arrived', 'in_progress')) AS taxi_active_trips,
+                TIMESTAMPDIFF(SECOND, t.accepted_at, NOW()) AS accepted_seconds,
+                TIMESTAMPDIFF(SECOND, t.started_at, NOW()) AS started_seconds,
+                TIMESTAMPDIFF(SECOND, tx.last_seen, NOW()) AS taxi_seconds_since_seen,
                 tx.position AS taxi_position,
                 tx.position_detail AS taxi_position_detail,
                 tx.capacity AS taxi_capacity,
@@ -233,14 +239,20 @@ try {
             errorResponse('taxi_id fehlt.');
         }
 
-        // Taxi-Kapazitaet pruefen
-        $taxi = $pdo->query("SELECT * FROM taxis WHERE id = {$taxiId} AND active = 1")->fetch();
+        // Die Taxizeile serialisiert gleichzeitige Annahmen desselben Fahrzeugs.
+        $pdo->beginTransaction();
+        $taxi = $pdo->query(
+            "SELECT *, (gps_updated_at >= NOW() - INTERVAL 120 SECOND) AS gps_fresh
+             FROM taxis WHERE id = {$taxiId} AND active = 1 FOR UPDATE"
+        )->fetch();
         if (!$taxi) {
+            $pdo->rollBack();
             errorResponse('Taxi nicht gefunden.', 404);
         }
 
         $trip = $pdo->query("SELECT * FROM trips WHERE id = {$tripId} AND status = 'pending'")->fetch();
         if (!$trip) {
+            $pdo->rollBack();
             errorResponse('Auftrag nicht verfuegbar.', 409);
         }
 
@@ -253,21 +265,38 @@ try {
         $currentLoad = (int)$loadStmt->fetchColumn();
         $newLoad     = $currentLoad + (int)$trip['passengers'];
         $overflow    = $newLoad > (int)$taxi['capacity'] ? 1 : 0;
+        $activeStmt = $pdo->prepare(
+            "SELECT COUNT(*) FROM trips WHERE taxi_id = ? AND status IN ('accepted', 'arrived', 'in_progress')"
+        );
+        $activeStmt->execute([$taxiId]);
+        $hasActiveTrips = (int)$activeStmt->fetchColumn() > 0;
 
         $updateStmt = $pdo->prepare(
             "UPDATE trips
-             SET taxi_id = ?, status = 'accepted', accepted_at = NOW(), overflow_warning = ?
+             SET taxi_id = ?, status = 'accepted', accepted_at = NOW(), overflow_warning = ?,
+                 approach_start_zone = ?, approach_start_detail = ?, route_estimate_valid = ?
              WHERE id = ? AND status = 'pending'"
         );
-        $updateStmt->execute([$taxiId, $overflow, $tripId]);
+        $canEstimate = !$hasActiveTrips && (int)$taxi['gps_fresh'] !== 1;
+        $updateStmt->execute([
+            $taxiId, $overflow, $taxi['position'], $taxi['position_detail'], $canEstimate ? 1 : 0, $tripId,
+        ]);
 
         if ($updateStmt->rowCount() === 0) {
+            $pdo->rollBack();
             errorResponse('Auftrag konnte nicht angenommen werden.', 409);
         }
 
+        if ($hasActiveTrips) {
+            $pdo->prepare(
+                "UPDATE trips SET route_estimate_valid = 0
+                 WHERE taxi_id = ? AND status IN ('accepted', 'arrived', 'in_progress')"
+            )->execute([$taxiId]);
+        }
         // Belegte Plaetze im Taxi aktualisieren
         $pdo->prepare("UPDATE taxis SET occupied = ? WHERE id = ?")->execute([$newLoad, $taxiId]);
 
+        $pdo->commit();
         jsonResponse(fetchTrip($pdo, $tripId));
     }
 
@@ -283,6 +312,17 @@ try {
         $fromStatus = $action === 'arrive' ? 'accepted' : 'arrived';
         $toStatus = $action === 'arrive' ? 'arrived' : 'in_progress';
         $timeColumn = $action === 'arrive' ? 'arrived_at' : 'started_at';
+        $pdo->beginTransaction();
+        $taxiStmt = $pdo->prepare(
+            "SELECT (gps_updated_at >= NOW() - INTERVAL 120 SECOND) AS gps_fresh
+             FROM taxis WHERE id = ? AND active = 1 FOR UPDATE"
+        );
+        $taxiStmt->execute([$taxiId]);
+        $taxi = $taxiStmt->fetch();
+        if (!$taxi) {
+            $pdo->rollBack();
+            errorResponse('Taxi nicht gefunden.', 404);
+        }
         $stmt = $pdo->prepare(
             "UPDATE trips
              SET status = ?, {$timeColumn} = NOW()
@@ -290,9 +330,26 @@ try {
         );
         $stmt->execute([$toStatus, $tripId, $taxiId, $fromStatus]);
         if ($stmt->rowCount() === 0) {
+            $pdo->rollBack();
             errorResponse('Fahrtstatus kann nicht geändert werden.', 409);
         }
 
+        if ($action === 'arrive') {
+            $pdo->prepare(
+                "UPDATE taxis tx JOIN trips t ON t.id = ?
+                 SET tx.position = t.pickup_zone, tx.position_detail = t.pickup_detail
+                 WHERE tx.id = ?"
+            )->execute([$tripId, $taxiId]);
+        } elseif ((int)$taxi['gps_fresh'] !== 1) {
+            $activeStmt = $pdo->prepare(
+                "SELECT COUNT(*) FROM trips WHERE taxi_id = ? AND status IN ('accepted', 'arrived', 'in_progress')"
+            );
+            $activeStmt->execute([$taxiId]);
+            if ((int)$activeStmt->fetchColumn() === 1) {
+                $pdo->prepare('UPDATE trips SET route_estimate_valid = 1 WHERE id = ?')->execute([$tripId]);
+            }
+        }
+        $pdo->commit();
         jsonResponse(fetchTrip($pdo, $tripId));
     }
 
@@ -306,7 +363,8 @@ try {
 
         $stmt = $pdo->prepare(
             "UPDATE trips
-             SET status = 'pending', taxi_id = NULL, accepted_at = NULL, arrived_at = NULL, overflow_warning = 0
+             SET status = 'pending', taxi_id = NULL, accepted_at = NULL, arrived_at = NULL, overflow_warning = 0,
+                 approach_start_zone = NULL, approach_start_detail = NULL, route_estimate_valid = 0
              WHERE id = ? AND taxi_id = ? AND status IN ('accepted', 'arrived')"
         );
         $stmt->execute([$tripId, $taxiId]);
@@ -381,6 +439,9 @@ try {
 } catch (InvalidArgumentException $e) {
     errorResponse($e->getMessage(), 422);
 } catch (PDOException $e) {
+    if (isset($pdo) && $pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
     error_log($e->getMessage());
     errorResponse('Datenbankfehler.', 500);
 }

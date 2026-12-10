@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BellOff, BellRing, CheckCircle, Clock, LocateFixed, LogIn, LogOut, MapPin, Minus, Navigation, Plus, Undo2, Users,
 } from 'lucide-react'
@@ -16,6 +16,7 @@ import { useOrderAlert } from '../hooks/useOrderAlert'
 import { useTaxiGps } from '../hooks/useTaxiGps'
 import { ZONE_LABELS, distanceMeters, formatTime, isWithinAirportGeofence, placeName } from '../utils/constants'
 import { MAP_STANDS, driveMinutes, formatDistance, nearestStand, resolveLocation } from '../utils/geo'
+import { updateArrivalSamples } from '../utils/gpsArrival'
 import { useSession } from '../context/SessionContext'
 import { getSessionJson, getUserSessionKey, removeSessionValue, SESSION_KEYS, setSessionJson } from '../utils/session'
 
@@ -36,13 +37,13 @@ function waitingLabel(seconds) {
 }
 
 // ---- Anmeldung ----
-function LoginForm({ profile, onLogin, standPositions, gpsKey, setupKey, notice }) {
+function LoginForm({ profile, onLogin, standPositions, gpsKey, setupKey, notice, legacyTaxi }) {
   const [setup] = useState(() => readSetup(setupKey))
-  const [radioId, setRadioId] = useState(setup.radioId ?? '')
+  const [radioId, setRadioId] = useState(legacyTaxi?.radio_id ?? setup.radioId ?? '')
   const [vehicleNumber, setVehicleNumber] = useState(setup.vehicleNumber ?? '')
-  const [capacity, setCapacity] = useState(setup.capacity ?? 8)
-  const [zone, setZone] = useState('')
-  const [standId, setStandId] = useState('')
+  const [capacity, setCapacity] = useState(legacyTaxi?.capacity ?? setup.capacity ?? 8)
+  const [zone, setZone] = useState(legacyTaxi?.position ?? '')
+  const [standId, setStandId] = useState(legacyTaxi?.position_detail ?? '')
   const [gpsPoint, setGpsPoint] = useState(null)
   const [locating, setLocating] = useState(false)
   const [gpsNote, setGpsNote] = useState(null)
@@ -97,8 +98,9 @@ function LoginForm({ profile, onLogin, standPositions, gpsKey, setupKey, notice 
     setLoading(true)
     try {
       const taxi = await registerTaxi({
-        radio_id: radioId.trim(),
-        vehicle_number: vehicleNumber.trim() || null,
+        radio_id: radioId.trim() || null,
+        vehicle_number: vehicleNumber.trim(),
+        ...(legacyTaxi ? { legacy_taxi_id: legacyTaxi.id } : {}),
         position: zone,
         position_detail: standId || undefined,
         capacity,
@@ -108,7 +110,7 @@ function LoginForm({ profile, onLogin, standPositions, gpsKey, setupKey, notice 
       })
       localStorage.setItem(setupKey, JSON.stringify({ radioId: radioId.trim(), vehicleNumber: vehicleNumber.trim(), capacity }))
       if (gpsPoint) sessionStorage.setItem(gpsKey, 'on')
-      else sessionStorage.removeItem(gpsKey)
+      else if (!legacyTaxi) sessionStorage.removeItem(gpsKey)
       onLogin(taxi)
     } catch (err) {
       setError(err.message)
@@ -125,7 +127,7 @@ function LoginForm({ profile, onLogin, standPositions, gpsKey, setupKey, notice 
       <div className="map-layout-map">
         <AirportMap
           className="h-full w-full"
-          taxis={place ? [{ id: 'me', ...place, own: true, approximate: !gpsPoint, label: radioId.trim() || 'Taxi' }] : []}
+          taxis={place ? [{ id: 'me', ...place, own: true, approximate: !gpsPoint, label: vehicleNumber.trim() || 'Taxi' }] : []}
           pickZone={zone || null}
           onSelectZone={(nextZone) => { setZone(nextZone); setStandId('') }}
           onSelectStand={setStandId}
@@ -147,14 +149,13 @@ function LoginForm({ profile, onLogin, standPositions, gpsKey, setupKey, notice 
 
           <div className="grid grid-cols-[1fr_auto] gap-3">
             <div>
-              <label htmlFor="radio" className="label">Funknummer</label>
+              <label htmlFor="vehicle-number" className="label">Fahrzeugnummer</label>
               <input
-                id="radio"
+                id="vehicle-number"
                 type="text"
                 className="input"
-                placeholder="z. B. T1"
-                value={radioId}
-                onChange={(event) => setRadioId(event.target.value)}
+                value={vehicleNumber}
+                onChange={(event) => setVehicleNumber(event.target.value)}
                 required
                 maxLength={20}
                 autoCapitalize="characters"
@@ -175,13 +176,14 @@ function LoginForm({ profile, onLogin, standPositions, gpsKey, setupKey, notice 
           </div>
 
           <div>
-            <label htmlFor="vehicle-number" className="label">Fahrzeugnummer (optional)</label>
+            <label htmlFor="radio" className="label">Funknummer (optional)</label>
             <input
-              id="vehicle-number"
+              id="radio"
               type="text"
               className="input"
-              value={vehicleNumber}
-              onChange={(event) => setVehicleNumber(event.target.value)}
+              placeholder="z. B. T1"
+              value={radioId}
+              onChange={(event) => setRadioId(event.target.value)}
               maxLength={20}
               autoCapitalize="characters"
             />
@@ -209,7 +211,7 @@ function LoginForm({ profile, onLogin, standPositions, gpsKey, setupKey, notice 
           </div>
 
           <ErrorMessage message={error} />
-          <button type="submit" disabled={loading || !radioId.trim() || !zone} className="btn-primary w-full text-lg">
+          <button type="submit" disabled={loading || !vehicleNumber.trim() || !zone} className="btn-primary w-full text-lg">
             <LogIn size={18} />
             {loading ? 'Wird angemeldet …' : zone ? `Anmelden in ${placeName(zone, standId)}` : 'Anmelden'}
           </button>
@@ -321,6 +323,7 @@ export default function TaxiPage() {
   const [positionOpen, setPositionOpen] = useState(false)
   const [draftZone, setDraftZone] = useState('')
   const [standPositions, setStandPositions] = useState([])
+  const arrivalSamples = useRef({ tripId: null, timestamp: 0, count: 0, attempted: false })
   const { soundEnabled, soundError, toggleSound, newIds, track } = useOrderAlert()
 
   useEffect(() => {
@@ -403,6 +406,33 @@ export default function TaxiPage() {
 
   const gpsActive = gps.status === 'active' && !!gps.fix
 
+  async function handleArrive(trip) {
+    return runTripAction(trip, async () => {
+      const updated = await arriveTrip(trip.id, taxi.id)
+      gps.releaseManualPosition()
+      setTaxi((current) => current && ({
+        ...current, position: updated.taxi_position, position_detail: updated.taxi_position_detail,
+      }))
+    })
+  }
+
+  useEffect(() => {
+    const sample = arrivalSamples.current
+    const accepted = ownTrips.filter((trip) => trip.status === 'accepted')
+    if (!gpsActive || ownTrips.length !== 1 || accepted.length !== 1) {
+      arrivalSamples.current = { tripId: null, timestamp: 0, count: 0, attempted: false }
+      return
+    }
+    const trip = accepted[0]
+    const pickup = resolveLocation(trip.pickup_zone, trip.pickup_detail, standPositions)
+    const distance = pickup?.exact && gps.fix
+      ? distanceMeters(gps.fix.latitude, gps.fix.longitude, pickup.latitude, pickup.longitude)
+      : null
+    const next = updateArrivalSamples(sample, trip.id, gps.fix, distance, Date.now())
+    arrivalSamples.current = next
+    if (next.attempted && !sample.attempted) void handleArrive(trip)
+  }, [gpsActive, gps.fix, ownTrips, standPositions])
+
   function handleComplete(trip, confirmedZone) {
     // Mit GPS gilt die automatisch geführte Zone, sonst die bestätigte Abgabezone.
     const zone = confirmedZone || taxi.position
@@ -471,15 +501,16 @@ export default function TaxiPage() {
     return resolveLocation(taxi.position, taxi.position_detail, standPositions)
   }, [taxi, gpsActive, gps.fix, standPositions])
 
-  if (!taxi) {
+  if (!taxi || !taxi.vehicle_number) {
     return (
       <LoginForm
         profile={profile}
+        legacyTaxi={taxi}
         onLogin={(nextTaxi) => { setLoginNotice(null); setError(null); setTaxi(nextTaxi) }}
         standPositions={standPositions}
         gpsKey={gpsKey}
         setupKey={setupKey}
-        notice={loginNotice}
+        notice={taxi ? 'Bitte ergänze die Fahrzeugnummer für deine aktive Anmeldung.' : loginNotice}
       />
     )
   }
@@ -543,7 +574,7 @@ export default function TaxiPage() {
             own: true,
             approximate: !gpsActive,
             accuracy: gpsActive ? gps.fix.accuracy : 0,
-            label: taxi.radio_id,
+            label: taxi.vehicle_number,
             routeTo: ownTrips.length ? targetOf(ownTrips[0]) : null,
           }] : []}
           orders={mapOrders}
@@ -559,10 +590,10 @@ export default function TaxiPage() {
         <section className="card space-y-4 p-5">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="eyebrow">Taxi {taxi.radio_id}</p>
+              <p className="eyebrow">Fahrzeug {taxi.vehicle_number}</p>
               <h2 className="truncate text-xl font-extrabold tracking-tight">{taxi.driver_first_name} {taxi.driver_last_name}</h2>
               <p className="text-sm text-slate-500">Pers.-Nr. {taxi.driver_employee_number}</p>
-              {taxi.vehicle_number && <p className="text-sm text-slate-500">Fahrzeug {taxi.vehicle_number}</p>}
+              {taxi.radio_id && <p className="text-sm text-slate-500">Funk {taxi.radio_id}</p>}
             </div>
             <div className="text-right">
               <div className="text-3xl font-extrabold tabular-nums leading-none">
@@ -664,7 +695,7 @@ export default function TaxiPage() {
                 freeSeats={freeSeats}
                 gpsActive={gpsActive}
                 {...tripMetrics(trip)}
-                onArrive={(item) => runTripAction(item, () => arriveTrip(item.id, taxi.id))}
+                onArrive={handleArrive}
                 onStart={(item) => runTripAction(item, () => startTrip(item.id, taxi.id))}
                 onComplete={handleComplete}
                 onRelease={(item) => runTripAction(item, () => releaseTrip(item.id, taxi.id))}

@@ -6,8 +6,10 @@ import StatusBadge from '../components/shared/StatusBadge'
 import ErrorMessage from '../components/shared/ErrorMessage'
 import { cancelTrip, createTrip, getStandPositions, getTrip } from '../utils/api'
 import { usePolling } from '../hooks/usePolling'
+import { useClock } from '../hooks/useClock'
 import { ZONE_LABELS, formatTime, isWithinAirportGeofence, placeName } from '../utils/constants'
 import { MAP_STANDS, driveMinutes, nearestStand, resolveLocation } from '../utils/geo'
+import { estimatedTaxiPosition, estimatedTaxiRoute } from '../utils/estimatedTaxi'
 import { useSession } from '../context/SessionContext'
 import { getUserSessionKey, removeSessionValue, SESSION_KEYS } from '../utils/session'
 
@@ -152,6 +154,16 @@ export default function EmployeePage() {
 
   const tripIsOpen = !!trip && !['completed', 'cancelled'].includes(trip.status)
   usePolling(refresh, 5000, tripIsOpen)
+  const now = useClock(tripIsOpen)
+  const [tripUpdatedAt, setTripUpdatedAt] = useState(Date.now)
+  useEffect(() => setTripUpdatedAt(Date.now()), [trip])
+  const hasTaxiGps = trip?.taxi_latitude != null && trip?.taxi_longitude != null
+  const estimatedRoute = useMemo(
+    () => trip && !hasTaxiGps && Number(trip.taxi_seconds_since_seen) <= 120
+      ? estimatedTaxiRoute(trip, Number(trip.taxi_active_trips))
+      : null,
+    [trip, hasTaxiGps],
+  )
 
   function storePassengers(count, remember) {
     sessionStorage.removeItem(passengerCountKey)
@@ -285,18 +297,27 @@ export default function EmployeePage() {
   if (trip) {
     const pickup = resolveLocation(trip.pickup_zone, trip.pickup_detail, standPositions)
     const dropoff = resolveLocation(trip.dropoff_zone, trip.dropoff_detail, standPositions)
-    const hasGps = trip.taxi_latitude != null && trip.taxi_longitude != null
+    const hasGps = hasTaxiGps
+    const age = Math.max(0, (now - tripUpdatedAt) / 1000)
+    const seconds = trip.status === 'accepted' ? trip.accepted_seconds : trip.started_seconds
+    const estimated = estimatedRoute && seconds != null && Number(trip.taxi_seconds_since_seen) + age <= 120
+      ? estimatedTaxiPosition(estimatedRoute, Number(seconds) + age)
+      : null
     let taxiPlace = null
     if (hasGps) {
       taxiPlace = { latitude: Number(trip.taxi_latitude), longitude: Number(trip.taxi_longitude), zone: trip.taxi_position }
-    } else if (trip.status === 'accepted' && trip.taxi_position) {
+    } else if (estimated) {
+      taxiPlace = estimated
+    } else if (trip.taxi_position && ['accepted', 'in_progress'].includes(trip.status)) {
       taxiPlace = resolveLocation(trip.taxi_position, trip.taxi_position_detail, standPositions)
     } else if (trip.status === 'arrived') {
       taxiPlace = pickup
     }
-    const etaMinutes = trip.status === 'accepted'
-      ? driveMinutes(taxiPlace, pickup)
-      : trip.status === 'in_progress' && hasGps ? driveMinutes(taxiPlace, dropoff) : null
+    const etaMinutes = estimated
+      ? Math.max(1, Math.ceil((estimatedRoute.distance - Math.min((Number(seconds) + age) * 30 / 3.6, estimatedRoute.distance * 0.95)) / (30 * 1000 / 60)))
+      : trip.status === 'accepted'
+        ? driveMinutes(taxiPlace, pickup)
+        : trip.status === 'in_progress' && hasGps ? driveMinutes(taxiPlace, dropoff) : null
     const driverName = [trip.driver_first_name, trip.driver_last_name].filter(Boolean).join(' ')
 
     const headline = {
@@ -313,9 +334,14 @@ export default function EmployeePage() {
     }[trip.status]
     const subline = {
       pending: 'Alle angemeldeten Taxis sehen deinen Auftrag.',
-      accepted: hasGps ? 'Live-Standort per GPS.' : 'Position gemäss letztem Standplatz des Taxis.',
+      accepted: hasGps ? 'Live-Standort per GPS.' : estimated
+        ? 'Geschätzte Position auf der Strasse (30 km/h), kein GPS.'
+        : 'Position gemäss letztem Standplatz des Taxis.',
       arrived: 'Bitte einsteigen.',
-      in_progress: `Ziel: ${placeName(trip.dropoff_zone, trip.dropoff_detail)}`,
+      in_progress: estimated
+        ? 'Geschätzte Position auf der Strasse (30 km/h), kein GPS.'
+        : hasGps ? `Ziel: ${placeName(trip.dropoff_zone, trip.dropoff_detail)}`
+          : 'Keine Strassenschätzung verfügbar. Position gemäss letztem Standplatz.',
       completed: `Abgeschlossen um ${formatTime(trip.completed_at)}`,
       cancelled: 'Du kannst jederzeit eine neue Fahrt anfordern.',
     }[trip.status]
@@ -330,9 +356,9 @@ export default function EmployeePage() {
             taxis={tripIsOpen && taxiPlace ? [{
               id: trip.taxi_id,
               ...taxiPlace,
-              label: trip.taxi_radio_id,
+              label: `${trip.taxi_vehicle_number || 'Taxi'}${estimated ? ' · geschätzt' : ''}`,
               approximate: !hasGps,
-              routeTo: trip.status === 'accepted' ? pickup : trip.status === 'in_progress' ? dropoff : null,
+              route: estimated ? estimatedRoute : null,
             }] : []}
             focusPoints={[pickup, dropoff, tripIsOpen ? taxiPlace : null].filter(Boolean)}
             focusKey={`trip-${trip.id}-${trip.status}`}
@@ -357,17 +383,17 @@ export default function EmployeePage() {
 
             {trip.status !== 'cancelled' && <StatusTimeline status={trip.status} />}
 
-            {trip.taxi_radio_id && trip.status !== 'cancelled' && (
+            {trip.taxi_id && trip.status !== 'cancelled' && (
               <div className="flex items-center gap-3 rounded-2xl bg-slate-950 px-4 py-3 text-white">
                 <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-500">
                   <Car size={22} />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <div className="text-lg font-extrabold leading-tight">Taxi {trip.taxi_radio_id}</div>
+                  <div className="text-lg font-extrabold leading-tight">Fahrzeug {trip.taxi_vehicle_number || 'nicht angegeben'}</div>
                   <div className="truncate text-sm text-slate-300">
                     {driverName || 'Fahrer:in'}
                     {trip.taxi_capacity ? ` · ${trip.taxi_capacity} Plätze` : ''}
-                    {trip.taxi_vehicle_number ? ` · Fahrzeug ${trip.taxi_vehicle_number}` : ''}
+                    {trip.taxi_radio_id ? ` · Funk ${trip.taxi_radio_id}` : ''}
                   </div>
                 </div>
               </div>

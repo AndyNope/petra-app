@@ -22,7 +22,7 @@ try {
                 capacity, occupied, last_seen,
                 TIMESTAMPDIFF(SECOND, last_seen, NOW()) AS seconds_since_seen,
                 (capacity - occupied) AS free_seats
-         FROM taxis WHERE active = 1 ORDER BY last_seen DESC, radio_id"
+         FROM taxis WHERE active = 1 ORDER BY last_seen DESC, vehicle_number"
     )->fetchAll();
 
     // Auftraege nach Status
@@ -47,7 +47,7 @@ try {
                t.pickup_zone, t.pickup_detail, t.dropoff_zone, t.dropoff_detail,
                 t.passengers, t.status, t.overflow_warning,
                 t.requested_at, t.accepted_at, t.completed_at,
-               tx.radio_id AS taxi_radio_id, tx.driver_employee_number,
+               tx.radio_id AS taxi_radio_id, tx.vehicle_number AS taxi_vehicle_number, tx.driver_employee_number,
                tx.driver_first_name, tx.driver_last_name
          FROM trips t
          LEFT JOIN taxis tx ON tx.id = t.taxi_id
@@ -61,8 +61,11 @@ try {
                t.pickup_zone, t.pickup_detail, t.dropoff_zone, t.dropoff_detail,
                 t.passengers, t.status, t.overflow_warning, t.requested_at,
                 t.accepted_at, t.arrived_at, t.started_at, t.taxi_id,
+                t.approach_start_zone, t.approach_start_detail, t.route_estimate_valid,
                 TIMESTAMPDIFF(SECOND, t.requested_at, NOW()) AS waiting_seconds,
-               tx.radio_id AS taxi_radio_id, tx.driver_employee_number,
+                TIMESTAMPDIFF(SECOND, t.accepted_at, NOW()) AS accepted_seconds,
+                TIMESTAMPDIFF(SECOND, t.started_at, NOW()) AS started_seconds,
+               tx.radio_id AS taxi_radio_id, tx.vehicle_number AS taxi_vehicle_number, tx.driver_employee_number,
                tx.driver_first_name, tx.driver_last_name
          FROM trips t
          LEFT JOIN taxis tx ON tx.id = t.taxi_id

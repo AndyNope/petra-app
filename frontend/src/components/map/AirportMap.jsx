@@ -394,22 +394,13 @@ export default function AirportMap({
             </Marker>
           ))}
 
-          {pickupPoint && dropoffPoint && (
-            <line
-              className="map-route"
-              x1={pickupPoint.x}
-              y1={pickupPoint.y}
-              x2={dropoffPoint.x}
-              y2={dropoffPoint.y}
+          {taxis.filter((taxi) => taxi.route?.points?.length > 1).map((taxi) => (
+            <polyline
+              key={`route-${taxi.id}`}
+              className="map-approach"
+              points={taxi.route.points.map((point) => `${point.x},${point.y}`).join(' ')}
             />
-          )}
-          {taxis.filter((taxi) => taxi.routeTo).map((taxi) => {
-            const from = mapPoint(taxi)
-            const to = mapPoint(taxi.routeTo)
-            return from && to
-              ? <line key={`route-${taxi.id}`} className="map-approach" x1={from.x} y1={from.y} x2={to.x} y2={to.y} />
-              : null
-          })}
+          ))}
 
           {orders.map((order) => {
             const point = mapPoint(order)

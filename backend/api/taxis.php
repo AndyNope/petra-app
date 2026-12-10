@@ -51,7 +51,7 @@ try {
             "SELECT id, radio_id, vehicle_number, driver_employee_number, driver_first_name, driver_last_name,
                     position, position_detail, latitude, longitude, gps_accuracy, gps_updated_at,
                     capacity, occupied, last_seen
-             FROM taxis WHERE active = 1 ORDER BY radio_id"
+             FROM taxis WHERE active = 1 ORDER BY vehicle_number"
         );
         jsonResponse($stmt->fetchAll());
     }
@@ -59,7 +59,7 @@ try {
     if ($method === 'POST' && $taxiId === null) {
         $body = requestBody();
         requireFields($body, [
-            'radio_id',
+            'vehicle_number',
             'position',
             'capacity',
             'driver_employee_number',
@@ -67,16 +67,13 @@ try {
             'driver_last_name',
         ]);
 
-        $radioId = trim((string)$body['radio_id']);
-        $hasVehicleNumber = array_key_exists('vehicle_number', $body);
-        $vehicleNumber = $body['vehicle_number'] ?? null;
-        if ($vehicleNumber !== null && !is_string($vehicleNumber)) {
-            errorResponse('Fahrzeugnummer muss Text sein.');
+        if (!is_string($body['vehicle_number']) || (isset($body['radio_id']) && !is_string($body['radio_id']))) {
+            errorResponse('Fahrzeug- und Funknummer müssen Text sein.');
         }
-        $vehicleNumber = $vehicleNumber === null ? null : trim($vehicleNumber);
-        if ($vehicleNumber === '') {
-            $vehicleNumber = null;
-        }
+        $vehicleNumber = trim($body['vehicle_number']);
+        $radioId = isset($body['radio_id']) ? trim($body['radio_id']) : '';
+        $radioId = $radioId === '' ? null : $radioId;
+        $legacyTaxiId = isset($body['legacy_taxi_id']) ? (int)$body['legacy_taxi_id'] : null;
         $position = strtoupper(trim((string)$body['position']));
         $positionDetail = strtoupper(trim((string)($body['position_detail'] ?? ''))) ?: null;
         $employeeNumber = trim((string)$body['driver_employee_number']);
@@ -90,11 +87,11 @@ try {
         if ($positionDetail !== null && strlen($positionDetail) > 20) {
             errorResponse('Standnummer darf maximal 20 Zeichen lang sein.');
         }
-        if ($radioId === '' || strlen($radioId) > 20) {
-            errorResponse('Funknummer muss zwischen 1 und 20 Zeichen lang sein.');
+        if ($radioId !== null && strlen($radioId) > 20) {
+            errorResponse('Funknummer darf maximal 20 Zeichen lang sein.');
         }
-        if ($vehicleNumber !== null && strlen($vehicleNumber) > 20) {
-            errorResponse('Fahrzeugnummer darf maximal 20 Zeichen lang sein.');
+        if ($vehicleNumber === '' || strlen($vehicleNumber) > 20) {
+            errorResponse('Fahrzeugnummer muss zwischen 1 und 20 Zeichen lang sein.');
         }
         if ($employeeNumber === '' || strlen($employeeNumber) > 32) {
             errorResponse('Personalnummer muss zwischen 1 und 32 Zeichen lang sein.');
@@ -106,43 +103,57 @@ try {
             errorResponse('Die Kapazität muss zwischen 1 und 16 Sitzplätzen liegen.');
         }
 
-        $existingStmt = $pdo->prepare("SELECT occupied FROM taxis WHERE radio_id = ?");
-        $existingStmt->execute([$radioId]);
-        $existingOccupied = $existingStmt->fetchColumn();
-        if ($existingOccupied !== false && (int)$existingOccupied > $capacity) {
+        $pdo->beginTransaction();
+        $existingStmt = $pdo->prepare(
+            "SELECT id, occupied, active, driver_employee_number FROM taxis WHERE vehicle_number = ? FOR UPDATE"
+        );
+        $existingStmt->execute([$vehicleNumber]);
+        $existing = $existingStmt->fetch();
+        if ($legacyTaxiId) {
+            $legacyStmt = $pdo->prepare(
+                "SELECT id, occupied, active, driver_employee_number FROM taxis WHERE id = ? AND vehicle_number IS NULL
+                 AND driver_employee_number = ? AND active = 1 FOR UPDATE"
+            );
+            $legacyStmt->execute([$legacyTaxiId, $employeeNumber]);
+            $legacy = $legacyStmt->fetch();
+            if (!$legacy || ($existing && (int)$existing['id'] !== $legacyTaxiId)) {
+                $pdo->rollBack();
+                errorResponse('Die Fahrzeugnummer kann dieser Anmeldung nicht zugeordnet werden.', 409);
+            }
+            $existing = $legacy;
+        }
+        if ($existing && (int)$existing['active'] === 1 &&
+            $existing['driver_employee_number'] !== $employeeNumber) {
+            $pdo->rollBack();
+            errorResponse('Dieses Fahrzeug ist bereits für eine andere Person angemeldet.', 409);
+        }
+        if ($existing && (int)$existing['occupied'] > $capacity) {
+            $pdo->rollBack();
             errorResponse('Die neue Kapazität liegt unter der aktuellen Belegung.');
         }
 
-        // Bereits vorhandenes Taxi reaktivieren oder neu anlegen
-        $stmt = $pdo->prepare(
-            "INSERT INTO taxis (
-                radio_id, vehicle_number, driver_employee_number, driver_first_name, driver_last_name,
-                position, position_detail, capacity, active
-             )
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
-             ON DUPLICATE KEY UPDATE
-                vehicle_number = IF(?, VALUES(vehicle_number), vehicle_number),
-                driver_employee_number = VALUES(driver_employee_number),
-                driver_first_name = VALUES(driver_first_name),
-                driver_last_name = VALUES(driver_last_name),
-                position = VALUES(position),
-                position_detail = VALUES(position_detail),
-                latitude = NULL,
-                longitude = NULL,
-                gps_accuracy = NULL,
-                gps_updated_at = NULL,
-                capacity = VALUES(capacity),
-                active = 1,
-                last_seen = NOW()"
-        );
-        $stmt->execute([$radioId, $vehicleNumber, $employeeNumber, $firstName, $lastName, $position, $positionDetail, $capacity, (int)$hasVehicleNumber]);
-
-        $id = $pdo->lastInsertId();
-        if (!$id) {
-            $idStmt = $pdo->prepare("SELECT id FROM taxis WHERE radio_id = ?");
-            $idStmt->execute([$radioId]);
-            $id = $idStmt->fetchColumn();
+        if ($existing) {
+            $id = $existing['id'];
+            $stmt = $pdo->prepare(
+                "UPDATE taxis SET radio_id = ?, vehicle_number = ?, driver_employee_number = ?,
+                 driver_first_name = ?, driver_last_name = ?, position = ?, position_detail = ?,
+                 latitude = NULL, longitude = NULL, gps_accuracy = NULL, gps_updated_at = NULL,
+                 capacity = ?, active = 1, last_seen = NOW() WHERE id = ?"
+            );
+            $stmt->execute([$radioId, $vehicleNumber, $employeeNumber, $firstName, $lastName, $position, $positionDetail, $capacity, $id]);
+            $pdo->prepare(
+                "UPDATE trips SET route_estimate_valid = 0
+                 WHERE taxi_id = ? AND status IN ('accepted', 'arrived', 'in_progress')"
+            )->execute([$id]);
+        } else {
+            $stmt = $pdo->prepare(
+                "INSERT INTO taxis (radio_id, vehicle_number, driver_employee_number, driver_first_name,
+                 driver_last_name, position, position_detail, capacity, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)"
+            );
+            $stmt->execute([$radioId, $vehicleNumber, $employeeNumber, $firstName, $lastName, $position, $positionDetail, $capacity]);
+            $id = $pdo->lastInsertId();
         }
+        $pdo->commit();
 
         $taxiStmt = $pdo->prepare(
             "SELECT id, radio_id, vehicle_number, driver_employee_number, driver_first_name, driver_last_name,
@@ -232,6 +243,10 @@ try {
             $pdo->rollBack();
             errorResponse('Taxi nicht gefunden.', 404);
         }
+        $pdo->prepare(
+            "UPDATE trips SET route_estimate_valid = 0
+             WHERE taxi_id = ? AND status IN ('accepted', 'arrived', 'in_progress')"
+        )->execute([$taxiId]);
 
         $stand = null;
         if ($learnStand) {
@@ -374,5 +389,12 @@ try {
 } catch (InvalidArgumentException $e) {
     errorResponse($e->getMessage(), 422);
 } catch (PDOException $e) {
+    if (isset($pdo) && $pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    if ($e->getCode() === '23000') {
+        errorResponse('Fahrzeugnummer ist bereits vergeben.', 409);
+    }
+    error_log($e->getMessage());
     errorResponse('Datenbankfehler.', 500);
 }

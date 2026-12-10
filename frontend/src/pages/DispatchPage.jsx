@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { BellOff, BellRing, Car, Clock, RefreshCw, Users, X } from 'lucide-react'
 import AirportMap from '../components/map/AirportMap'
 import StatusBadge from '../components/shared/StatusBadge'
@@ -6,8 +6,10 @@ import ErrorMessage from '../components/shared/ErrorMessage'
 import { cancelTrip, getDispatch } from '../utils/api'
 import { usePolling } from '../hooks/usePolling'
 import { useOrderAlert } from '../hooks/useOrderAlert'
+import { useClock } from '../hooks/useClock'
 import { ZONE_LABELS, formatTime, placeName } from '../utils/constants'
 import { resolveLocation } from '../utils/geo'
+import { estimatedTaxiPosition, estimatedTaxiRoute } from '../utils/estimatedTaxi'
 
 const STALE_AFTER_SECONDS = 120
 
@@ -38,8 +40,8 @@ function TaxiCard({ taxi }) {
         </span>
         <div className="min-w-0 flex-1">
           <div className="truncate font-extrabold leading-tight">{fullName(taxi.driver_first_name, taxi.driver_last_name) || 'Unbekannt'}</div>
-          <div className="text-xs text-slate-500">Taxi {taxi.radio_id} · Pers.-Nr. {taxi.driver_employee_number || '—'}</div>
-          {taxi.vehicle_number && <div className="text-xs text-slate-500">Fahrzeug {taxi.vehicle_number}</div>}
+          <div className="text-xs text-slate-500">Fahrzeug {taxi.vehicle_number || 'nicht angegeben'} · Pers.-Nr. {taxi.driver_employee_number || '—'}</div>
+          {taxi.radio_id && <div className="text-xs text-slate-500">Funk {taxi.radio_id}</div>}
         </div>
         <div className="text-right">
           <div className="text-lg font-extrabold tabular-nums leading-none">
@@ -76,6 +78,7 @@ export default function DispatchPage() {
   const [updatedAt, setUpdatedAt] = useState(null)
   const [confirmCancelId, setConfirmCancelId] = useState(null)
   const { soundEnabled, soundError, toggleSound, newIds, track } = useOrderAlert()
+  const now = useClock(!!data)
 
   const load = useCallback(async () => {
     try {
@@ -107,24 +110,37 @@ export default function DispatchPage() {
   const recent = (data?.recent ?? []).filter((trip) => ['completed', 'cancelled'].includes(trip.status))
   const count = (status) => stats[status]?.total ?? 0
   const pendingTrips = open.filter((trip) => trip.status === 'pending')
+  const estimatedRoutes = useMemo(() => {
+    const routes = new Map()
+    for (const taxi of data?.taxis ?? []) {
+      if (taxi.latitude != null && Number(taxi.gps_fresh) === 1) continue
+      if (Number(taxi.seconds_since_seen) > STALE_AFTER_SECONDS) continue
+      const assigned = (data?.open_trips ?? []).filter((trip) => Number(trip.taxi_id) === Number(taxi.id))
+      if (assigned.length !== 1) continue
+      const route = estimatedTaxiRoute(assigned[0], assigned.length)
+      if (route) routes.set(taxi.id, { route, trip: assigned[0] })
+    }
+    return routes
+  }, [data])
 
   const place = (zone, standId) => resolveLocation(zone, standId)
   const mapTaxis = taxis.map((taxi) => {
     const hasGps = taxi.latitude != null && Number(taxi.gps_fresh) === 1
-    const trip = open.find((entry) => Number(entry.taxi_id) === Number(taxi.id))
-    const target = trip && (trip.status === 'in_progress'
-      ? place(trip.dropoff_zone, trip.dropoff_detail)
-      : place(trip.pickup_zone, trip.pickup_detail))
+    const estimate = estimatedRoutes.get(taxi.id)
+    const age = updatedAt ? Math.max(0, (now - updatedAt.getTime()) / 1000) : 0
+    const seconds = estimate?.trip.status === 'accepted' ? estimate.trip.accepted_seconds : estimate?.trip.started_seconds
+    const estimated = estimate && seconds != null && Number(taxi.seconds_since_seen) + age <= STALE_AFTER_SECONDS
+      ? estimatedTaxiPosition(estimate.route, Number(seconds) + age) : null
     return {
       id: taxi.id,
       ...(hasGps
         ? { latitude: Number(taxi.latitude), longitude: Number(taxi.longitude) }
-        : place(taxi.position, taxi.position_detail)),
+        : estimated || place(taxi.position, taxi.position_detail)),
       approximate: !hasGps,
       accuracy: hasGps ? Number(taxi.gps_accuracy) : 0,
       busy: taxi.occupied > 0,
-      label: taxi.radio_id,
-      routeTo: target || null,
+      label: `${taxi.vehicle_number || 'Taxi'}${estimated ? ' · geschätzt' : ''}`,
+      route: estimated ? estimate.route : null,
     }
   })
   const mapOrders = pendingTrips.map((trip, index) => ({
@@ -142,6 +158,7 @@ export default function DispatchPage() {
             <span className="rounded-full bg-white/95 px-2.5 py-1 shadow"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-emerald-500" />frei</span>
             <span className="rounded-full bg-white/95 px-2.5 py-1 shadow"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-amber-500" />besetzt</span>
             <span className="rounded-full bg-white/95 px-2.5 py-1 shadow"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-amber-300" />Auftrag</span>
+            <span className="rounded-full bg-white/95 px-2.5 py-1 shadow">gestrichelt = geschätzt, kein GPS</span>
           </div>
         </AirportMap>
       </div>
@@ -214,9 +231,9 @@ export default function DispatchPage() {
                       </span>
                     )}
                   </span>
-                  {trip.taxi_radio_id && (
+                  {trip.taxi_id && (
                     <span className="flex items-center gap-1.5 font-semibold text-slate-950">
-                      <Car size={14} /> {trip.taxi_radio_id}{driver && ` · ${driver}`}
+                      <Car size={14} /> Fahrzeug {trip.taxi_vehicle_number || 'nicht angegeben'}{driver && ` · ${driver}`}{trip.taxi_radio_id && ` · Funk ${trip.taxi_radio_id}`}
                     </span>
                   )}
                 </div>
@@ -267,7 +284,7 @@ export default function DispatchPage() {
                     </div>
                     <div className="truncate text-xs text-slate-500">
                       {fullName(trip.requester_first_name, trip.requester_last_name) || 'Unbekannt'}
-                      {trip.taxi_radio_id && ` · Taxi ${trip.taxi_radio_id}${driver ? ` (${driver})` : ''}`}
+                      {trip.taxi_vehicle_number && ` · Fahrzeug ${trip.taxi_vehicle_number}${driver ? ` (${driver})` : ''}`}{trip.taxi_radio_id && ` · Funk ${trip.taxi_radio_id}`}
                     </div>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
