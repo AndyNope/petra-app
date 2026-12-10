@@ -129,6 +129,14 @@ Umgebungsdateien werden vom FTP-Sync ausgeschlossen.
 | PATCH   | /api/trips/{id}/cancel      | Auftrag stornieren              |
 | GET     | /api/dispatch               | Dispo-Uebersicht (alle Daten)       |
 
+## Disposition
+
+Die Karte laesst sich ein- und ausblenden; die letzten Fahrten stehen in einem
+scrollbaren Dialog. Die Statistik zaehlt Auftraege mit Bestelldatum am heutigen
+Datenbanktag. Offene Auftraege und die Fahrtenhistorie bleiben ueber Mitternacht
+erhalten. Taxis werden nicht automatisch abgemeldet; nach zwei Minuten ohne
+Lebenszeichen zeigt die Dispo sie als nicht verbunden an.
+
 ## Standort-Algorithmus
 
 Platzkette: `E – F – H – I – A – B – C – D – T – G – P – W`

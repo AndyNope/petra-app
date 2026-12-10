@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from 'react'
-import { BellOff, BellRing, Car, Clock, RefreshCw, Users, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { BellOff, BellRing, Car, Clock, EyeOff, History, Map as MapIcon, RefreshCw, Users, X } from 'lucide-react'
 import AirportMap from '../components/map/AirportMap'
 import StatusBadge from '../components/shared/StatusBadge'
 import ErrorMessage from '../components/shared/ErrorMessage'
@@ -73,11 +73,74 @@ function TaxiCard({ taxi }) {
   )
 }
 
+function TripHistoryModal({ trips, onClose }) {
+  const dialogRef = useRef(null)
+
+  useEffect(() => {
+    if (!dialogRef.current.open) dialogRef.current.showModal()
+  }, [])
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="trip-history-title"
+      onClose={onClose}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          dialogRef.current.close()
+        }
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) dialogRef.current.close()
+      }}
+      className="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-xl overflow-hidden rounded-3xl bg-white p-0 shadow-2xl backdrop:bg-slate-950/50"
+    >
+      <div className="flex max-h-[85dvh] flex-col">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+          <h2 id="trip-history-title" className="text-lg font-extrabold">Letzte Fahrten</h2>
+          <button type="button" className="btn-ghost min-h-[44px] px-3" aria-label="Letzte Fahrten schliessen" onClick={() => dialogRef.current.close()}>
+            <X size={20} />
+          </button>
+        </div>
+        <div className="min-h-0 overflow-y-auto divide-y divide-slate-100">
+          {trips.length === 0 && <div className="p-6 text-center text-sm text-slate-400">Noch keine abgeschlossenen Fahrten</div>}
+          {trips.map((trip) => {
+            const driver = fullName(trip.driver_first_name, trip.driver_last_name)
+            return (
+              <div key={trip.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                <div className="min-w-0">
+                  <div className="text-sm font-bold">
+                    {placeName(trip.pickup_zone, trip.pickup_detail)}
+                    <span className="mx-1.5 text-slate-300">→</span>
+                    {placeName(trip.dropoff_zone, trip.dropoff_detail)}
+                    <span className="ml-1.5 font-medium text-slate-500">{trip.passengers} Pers.</span>
+                  </div>
+                  <div className="truncate text-xs text-slate-500">
+                    {fullName(trip.requester_first_name, trip.requester_last_name) || 'Unbekannt'}
+                    {trip.taxi_vehicle_number && ` · Fahrzeug ${trip.taxi_vehicle_number} (${driver || 'Fahrer unbekannt'})`}{trip.taxi_radio_id && ` · Funk ${trip.taxi_radio_id}`}
+                  </div>
+                </div>
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <StatusBadge status={trip.status} />
+                  <span className="text-xs tabular-nums text-slate-400">{formatTime(trip.completed_at || trip.requested_at)}</span>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    </dialog>
+  )
+}
+
 export default function DispatchPage() {
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
   const [updatedAt, setUpdatedAt] = useState(null)
   const [confirmCancelId, setConfirmCancelId] = useState(null)
+  const [mapVisible, setMapVisible] = useState(true)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const { soundEnabled, soundError, toggleSound, newIds, track } = useOrderAlert()
   const now = useClock(!!data)
 
@@ -152,8 +215,8 @@ export default function DispatchPage() {
   }))
 
   return (
-    <div className="map-layout">
-      <div className="map-layout-map">
+    <div className={mapVisible ? 'map-layout' : ''}>
+      <div id="dispatch-map" className={mapVisible ? 'map-layout-map' : 'hidden'}>
         <AirportMap className="h-full w-full" taxis={mapTaxis} orders={mapOrders} focusKey="dispatch">
           <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
             <span className="rounded-full bg-white/95 px-2.5 py-1 shadow"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-emerald-500" />frei</span>
@@ -164,8 +227,8 @@ export default function DispatchPage() {
         </AirportMap>
       </div>
 
-      <div className="map-layout-panel">
-        <div className="sheet-handle" />
+      <div className={mapVisible ? 'map-layout-panel' : 'space-y-4'}>
+        {mapVisible && <div className="sheet-handle" />}
 
         <div className="flex items-center justify-between gap-3 px-1">
           <div>
@@ -185,6 +248,16 @@ export default function DispatchPage() {
         </div>
 
         <ErrorMessage message={error || soundError} />
+
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" className="btn-secondary text-sm" aria-expanded={mapVisible} aria-controls="dispatch-map" onClick={() => setMapVisible((visible) => !visible)}>
+            {mapVisible ? <EyeOff size={16} /> : <MapIcon size={16} />}
+            Karte {mapVisible ? 'ausblenden' : 'einblenden'}
+          </button>
+          <button type="button" className="btn-secondary text-sm" aria-haspopup="dialog" onClick={() => setHistoryOpen(true)}>
+            <History size={16} /> Letzte Fahrten
+          </button>
+        </div>
 
         <div className="grid grid-cols-4 gap-2">
           <StatCard label="Offen" value={count('pending')} tone={count('pending') > 0 ? 'text-amber-600' : 'text-slate-950'} />
@@ -270,37 +343,8 @@ export default function DispatchPage() {
           {taxis.length === 0 && <div className="card p-6 text-center text-sm text-slate-400">Keine aktiven Taxis angemeldet</div>}
           {taxis.map((taxi) => <TaxiCard key={taxi.id} taxi={taxi} />)}
         </section>
-
-        <section className="space-y-3">
-          <h2 className="eyebrow px-1">Letzte Fahrten</h2>
-          <div className="card divide-y divide-slate-100">
-            {recent.length === 0 && <div className="p-6 text-center text-sm text-slate-400">Noch keine abgeschlossenen Fahrten</div>}
-            {recent.map((trip) => {
-              const driver = fullName(trip.driver_first_name, trip.driver_last_name)
-              return (
-                <div key={trip.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold">
-                      {placeName(trip.pickup_zone, trip.pickup_detail)}
-                      <span className="mx-1.5 text-slate-300">→</span>
-                      {placeName(trip.dropoff_zone, trip.dropoff_detail)}
-                      <span className="ml-1.5 font-medium text-slate-500">{trip.passengers} Pers.</span>
-                    </div>
-                    <div className="truncate text-xs text-slate-500">
-                      {fullName(trip.requester_first_name, trip.requester_last_name) || 'Unbekannt'}
-                      {trip.taxi_vehicle_number && ` · Fahrzeug ${trip.taxi_vehicle_number} (${driver || 'Fahrer unbekannt'})`}{trip.taxi_radio_id && ` · Funk ${trip.taxi_radio_id}`}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 flex-col items-end gap-1">
-                    <StatusBadge status={trip.status} />
-                    <span className="text-xs tabular-nums text-slate-400">{formatTime(trip.completed_at || trip.requested_at)}</span>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </section>
       </div>
+      {historyOpen && <TripHistoryModal trips={recent} onClose={() => setHistoryOpen(false)} />}
     </div>
   )
 }
