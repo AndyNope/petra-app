@@ -140,9 +140,24 @@ export default function DispatchPage() {
   const [updatedAt, setUpdatedAt] = useState(null)
   const [confirmCancelId, setConfirmCancelId] = useState(null)
   const [mapVisible, setMapVisible] = useState(true)
+  const [mapOnly, setMapOnly] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const { soundEnabled, soundError, toggleSound, newIds, track } = useOrderAlert()
   const now = useClock(!!data)
+
+  useEffect(() => {
+    if (!mapOnly) return undefined
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setMapOnly(false)
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [mapOnly])
 
   const load = useCallback(async () => {
     try {
@@ -213,21 +228,42 @@ export default function DispatchPage() {
     label: String(index + 1),
     isNew: newIds.has(String(trip.id)),
   }))
+  const statistics = (
+    <div className="grid grid-cols-4 gap-2" aria-label="Fahrtenstatistik">
+      <StatCard label="Offen" value={count('pending')} tone={count('pending') > 0 ? 'text-amber-600' : 'text-slate-950'} />
+      <StatCard label="Unterwegs" value={count('accepted') + count('arrived') + count('in_progress')} />
+      <StatCard label="Erledigt" value={count('completed')} tone="text-emerald-600" />
+      <StatCard label="Pers. bef." value={stats.completed?.passengers ?? 0} />
+    </div>
+  )
 
   return (
-    <div className={mapVisible ? 'map-layout' : ''}>
-      <div id="dispatch-map" className={mapVisible ? 'map-layout-map' : 'hidden'}>
+    <div className={mapOnly ? 'fixed inset-0 z-30 bg-slate-200' : mapVisible ? 'map-layout' : ''}>
+      <div id="dispatch-map" className={mapOnly ? 'relative h-full w-full' : mapVisible ? 'map-layout-map' : 'hidden'}>
         <AirportMap className="h-full w-full" taxis={mapTaxis} orders={mapOrders} focusKey="dispatch">
-          <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
+          {!mapOnly && <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
             <span className="rounded-full bg-white/95 px-2.5 py-1 shadow"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-emerald-500" />frei</span>
             <span className="rounded-full bg-white/95 px-2.5 py-1 shadow"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-amber-500" />besetzt</span>
             <span className="rounded-full bg-white/95 px-2.5 py-1 shadow"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-amber-300" />Auftrag</span>
             <span className="rounded-full bg-white/95 px-2.5 py-1 shadow">gestrichelt = geschätzt, kein GPS</span>
-          </div>
+          </div>}
         </AirportMap>
+        {mapOnly && (
+          <>
+            <button type="button" className="btn absolute left-3 top-3 bg-white text-sm shadow" onClick={() => setMapOnly(false)}>
+              <X size={18} /> Dispo einblenden
+            </button>
+            <div className="absolute right-16 top-16 w-[calc(100%-5rem)] max-w-sm sm:top-3">
+              {statistics}
+            </div>
+            <div className="absolute bottom-8 left-3 right-3">
+              <ErrorMessage message={error || soundError} />
+            </div>
+          </>
+        )}
       </div>
 
-      <div className={mapVisible ? 'map-layout-panel' : 'space-y-4'}>
+      <div className={mapOnly ? 'hidden' : mapVisible ? 'map-layout-panel' : 'space-y-4'}>
         {mapVisible && <div className="sheet-handle" />}
 
         <div className="flex items-center justify-between gap-3 px-1">
@@ -257,14 +293,12 @@ export default function DispatchPage() {
           <button type="button" className="btn-secondary text-sm" aria-haspopup="dialog" onClick={() => setHistoryOpen(true)}>
             <History size={16} /> Letzte Fahrten
           </button>
+          <button type="button" className="btn-secondary col-span-2 text-sm" onClick={() => { setMapVisible(true); setMapOnly(true) }}>
+            <MapIcon size={16} /> Nur Karte anzeigen
+          </button>
         </div>
 
-        <div className="grid grid-cols-4 gap-2">
-          <StatCard label="Offen" value={count('pending')} tone={count('pending') > 0 ? 'text-amber-600' : 'text-slate-950'} />
-          <StatCard label="Unterwegs" value={count('accepted') + count('arrived') + count('in_progress')} />
-          <StatCard label="Erledigt" value={count('completed')} tone="text-emerald-600" />
-          <StatCard label="Pers. bef." value={stats.completed?.passengers ?? 0} />
-        </div>
+        {!mapOnly && statistics}
 
         <div className={`grid grid-cols-1 items-start gap-4 ${mapVisible ? '' : 'lg:grid-cols-2'}`}>
         <section className="min-w-0 space-y-3">
