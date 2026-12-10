@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1040" role="img" aria-labelledby="title description">
+  <title id="title">Schematische Standplatzkarte Flughafen Zürich</title>
+  <desc id="description">Übersicht der aus AOP-Ausschnitten und Nutzerangaben erfassten Standkennungen, nach Zonen gruppiert. Die Anordnung ist nicht maßstabsgetreu.</desc>
+  <style>
+    text { font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .stand-list { fill: #334155; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; letter-spacing: .15px; }
+    .zone-title { fill: #991b1b; font-size: 18px; font-weight: 700; }
+    .zone-subtitle { fill: #64748b; font-size: 11px; font-weight: 600; letter-spacing: 1.1px; }
+    .apron { fill: #fff1f2; stroke: #ef4444; stroke-width: 2; }
+    .road-edge { fill: none; stroke: #9ca3af; stroke-linecap: round; stroke-linejoin: round; stroke-width: 30; }
+    .road { fill: none; stroke: #f8fafc; stroke-linecap: round; stroke-linejoin: round; stroke-width: 22; }
+  </style>
+
+  <rect width="1280" height="1000" fill="#eef2f6"/>
+  <rect width="1280" height="126" fill="#0f172a"/>
+  <text x="42" y="52" fill="#fff" font-size="27" font-weight="750">Zürich Airport · Standplätze</text>
+  <text x="44" y="82" fill="#cbd5e1" font-size="14">Schematische Rekonstruktion aus AOP-Screenshots und bestätigten Standlisten</text>
+  <rect x="958" y="28" width="278" height="40" rx="20" fill="#7f1d1d"/>
+  <text x="1097" y="53" fill="#fff" font-size="12" font-weight="700" text-anchor="middle">NICHT MASSSTABSGETREU</text>
+
+  <g aria-hidden="true">
+    <path class="road-edge" d="M-20 352 H1300 M-20 567 H1300 M-20 782 H1300"/>
+    <path class="road" d="M-20 352 H1300 M-20 567 H1300 M-20 782 H1300"/>
+    <path class="road-edge" d="M420 135 V985 M830 135 V985"/>
+    <path class="road" d="M420 135 V985 M830 135 V985"/>
+    <path d="M25 352 H1255 M25 567 H1255 M25 782 H1255" fill="none" stroke="#facc15" stroke-width="2" stroke-dasharray="14 12"/>
+    <path d="M420 145 V985 M830 145 V985" fill="none" stroke="#facc15" stroke-width="2" stroke-dasharray="14 12"/>
+  </g>
+
+  <g transform="translate(32 150)">
+    <rect class="apron" width="370" height="190" rx="22"/>
+    <text class="zone-title" x="18" y="29">I · India</text>
+    <text class="zone-subtitle" x="350" y="28" text-anchor="end">NORDWEST</text>
+    <text class="stand-list" x="18" y="64">I01 · I02 · I03 · I04 · I05</text>
+  </g>
+  <g transform="translate(455 150)">
+    <rect class="apron" width="370" height="190" rx="22"/>
+    <text class="zone-title" x="18" y="29">H · Hotel</text>
+    <text class="zone-subtitle" x="350" y="28" text-anchor="end">NORDEN</text>
+    <text class="stand-list" x="18" y="64">H13 · H14 · H15 · H16</text>
+  </g>
+  <g transform="translate(878 150)">
+    <rect class="apron" width="370" height="190" rx="22"/>
+    <text class="zone-title" x="18" y="29">F · Foxtrot</text>
+    <text class="zone-subtitle" x="350" y="28" text-anchor="end">NORDOST</text>
+    <text class="stand-list" x="18" y="64">F70 · F71 · F72</text>
+  </g>
+
+  <g transform="translate(32 365)">
+    <rect class="apron" width="370" height="190" rx="22"/>
+    <text class="zone-title" x="18" y="29">E · Echo</text>
+    <text class="zone-subtitle" x="350" y="28" text-anchor="end">WESTEN</text>
+    <text class="stand-list" x="18" y="56">E19 · E23 · E26 · E27 · E29 · E32</text>
+    <text class="stand-list" x="18" y="76">E33 · E34 · E35 · E36 · E37 · E42</text>
+    <text class="stand-list" x="18" y="96">E43 · E44 · E45 · E46 · E47 · E48</text>
+    <text class="stand-list" x="18" y="116">E49 · E50 · E51 · E52 · E53 · E54</text>
+    <text class="stand-list" x="18" y="136">E55 · E56 · E57 · E58 · E62 · E64</text>
+    <text class="stand-list" x="18" y="156">E67</text>
+  </g>
+  <g transform="translate(455 365)">
+    <rect class="apron" width="370" height="190" rx="22"/>
+    <text class="zone-title" x="18" y="29">A · Alpha</text>
+    <text class="zone-subtitle" x="350" y="28" text-anchor="end">ZENTRUM</text>
+    <text class="stand-list" x="18" y="56">A02 · A03 · A04 · A05 · A07 · A08</text>
+    <text class="stand-list" x="18" y="76">A09 · A11 · A13 · A15 · A17 · A19</text>
+    <text class="stand-list" x="18" y="96">A44 · A46 · A48 · A49 · A57</text>
+  </g>
+  <g transform="translate(878 365)">
+    <rect class="apron" width="370" height="190" rx="22"/>
+    <text class="zone-title" x="18" y="29">B · Bravo</text>
+    <text class="zone-subtitle" x="350" y="28" text-anchor="end">ZENTRUM / OST</text>
+    <text class="stand-list" x="18" y="64">B31 · B33 · B35 · B36 · B37</text>
+    <text class="stand-list" x="18" y="88">B38 · B39 · B41 · B43 · B45</text>
+  </g>
+
+  <g transform="translate(32 580)">
+    <rect class="apron" width="370" height="190" rx="22"/>
+    <text class="zone-title" x="18" y="29">W · Whisky</text>
+    <text class="zone-subtitle" x="350" y="28" text-anchor="end">WESTEN</text>
+    <text class="stand-list" x="18" y="56">W01 · W02 · W03 · W04 · W05 · W21</text>
+    <text class="stand-list" x="18" y="76">W22 · W23 · W30 · W40 · W41 · W42</text>
+    <text class="stand-list" x="18" y="96">W43 · W44 · W45 · W46 · W47 · W50</text>
+    <text class="stand-list" x="18" y="116">W51 · W52 · W53 · W54 · W55 · W56</text>
+    <text class="stand-list" x="18" y="136">W57 · W58 · W59 · W60</text>
+  </g>
+  <g transform="translate(455 580)">
+    <rect class="apron" width="370" height="190" rx="22"/>
+    <text class="zone-title" x="18" y="29">C · Charlie</text>
+    <text class="zone-subtitle" x="350" y="28" text-anchor="end">SÜDEN</text>
+    <text class="stand-list" x="18" y="64">C50 · C51 · C52 · C53 · C54 · C55</text>
+    <text class="stand-list" x="18" y="88">C56 · C57 · C58 · C59 · C60</text>
+  </g>
+  <g transform="translate(878 580)">
+    <rect class="apron" width="370" height="190" rx="22"/>
+    <text class="zone-title" x="18" y="29">T · Tango</text>
+    <text class="zone-subtitle" x="350" y="28" text-anchor="end">OSTEN</text>
+    <text class="stand-list" x="18" y="56">T41 · T42 · T43 · T44 · T45 · T46</text>
+    <text class="stand-list" x="18" y="76">T47 · T50 · T51 · T52 · T53 · T54</text>
+    <text class="stand-list" x="18" y="96">T55 · T56 · T60 · T61 · T62 · T63</text>
+  </g>
+
+  <g transform="translate(32 795)">
+    <rect class="apron" width="370" height="190" rx="22"/>
+    <text class="zone-title" x="18" y="29">G · Golf</text>
+    <text class="zone-subtitle" x="350" y="28" text-anchor="end">SÜDEN</text>
+    <text class="stand-list" x="18" y="64">G01 · G02 · G03 · G04 · G05 · G06</text>
+    <text class="stand-list" x="18" y="88">G11 · G12 · G13 · G14</text>
+  </g>
+  <g transform="translate(455 795)">
+    <rect class="apron" width="370" height="190" rx="22"/>
+    <text class="zone-title" x="18" y="29">D · Delta</text>
+    <text class="zone-subtitle" x="350" y="28" text-anchor="end">SÜDOST</text>
+    <text class="stand-list" x="18" y="56">D01 · D03 · D04 · D05 · D06 · D07</text>
+    <text class="stand-list" x="18" y="76">D08 · D09 · D10 · D11 · D12 · D13</text>
+    <text class="stand-list" x="18" y="96">D14 · D15 · D16 · D17</text>
+  </g>
+  <g transform="translate(878 795)">
+    <rect class="apron" width="370" height="190" rx="22"/>
+    <text class="zone-title" x="18" y="29">P · Papa</text>
+    <text class="zone-subtitle" x="350" y="28" text-anchor="end">OSTEN</text>
+    <text class="stand-list" x="18" y="64">P31 · P32 · P33 · P34 · P35 · P36 · P37</text>
+  </g>
+
+  <text x="32" y="1020" fill="#475569" font-size="12" font-weight="600">Hinweis: Standflächen und relative Zonenlage sind schematisch; keine GPS-Koordinaten und keine Navigationskarte.</text>
+</svg>

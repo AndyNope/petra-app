@@ -16,3 +16,6 @@ docker/data/
 
 # Env files mit Secrets
 .env
+
+# Karten-Generator
+tools/osm-cache/

@@ -9,7 +9,8 @@
     -webkit-text-size-adjust: 100%;
   }
   body {
-    @apply bg-gray-100 text-gray-900 antialiased;
+    @apply bg-[#f4f5f7] text-slate-950 antialiased;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
     /* Kein Overscroll-Bounce auf iOS */
     overscroll-behavior: none;
   }
@@ -24,52 +25,204 @@
 }
 
 @layer components {
-  /* Buttons: min 48px Höhe für zuverlässige Touch-Targets */
+  /* Buttons: min 52px Höhe für zuverlässige Touch-Targets */
   .btn {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg text-base font-semibold
-           transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2
-           disabled:opacity-50 disabled:cursor-not-allowed min-h-[48px] active:scale-95;
+    @apply inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl text-base font-semibold
+           transition duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2
+           disabled:opacity-40 disabled:cursor-not-allowed min-h-[52px] active:scale-[0.98] select-none;
+  }
+  .btn > svg {
+    flex-shrink: 0;
   }
   .btn-primary {
-    @apply btn bg-blue-700 text-white hover:bg-blue-800 focus:ring-blue-600;
+    @apply btn bg-slate-950 text-white hover:bg-slate-800 focus-visible:ring-slate-900;
   }
   .btn-secondary {
-    @apply btn bg-gray-200 text-gray-800 hover:bg-gray-300 focus:ring-gray-400;
+    @apply btn bg-slate-100 text-slate-900 hover:bg-slate-200 focus-visible:ring-slate-400;
   }
   .btn-danger {
-    @apply btn bg-red-600 text-white hover:bg-red-700 focus:ring-red-500;
+    @apply btn bg-red-50 text-red-700 hover:bg-red-100 focus-visible:ring-red-400;
   }
   .btn-success {
-    @apply btn bg-green-600 text-white hover:bg-green-700 focus:ring-green-500;
+    @apply btn bg-emerald-600 text-white hover:bg-emerald-700 focus-visible:ring-emerald-500;
   }
-  .btn-sm {
-    @apply inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium
-           transition-colors focus:outline-none focus:ring-2 focus:ring-offset-1
-           disabled:opacity-50 disabled:cursor-not-allowed min-h-[40px] active:scale-95;
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold
+           text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none
+           focus-visible:ring-2 focus-visible:ring-slate-400 min-h-[40px];
   }
-  .btn-sm-primary  { @apply btn-sm bg-blue-700 text-white hover:bg-blue-800 focus:ring-blue-600; }
-  .btn-sm-secondary{ @apply btn-sm bg-gray-200 text-gray-800 hover:bg-gray-300 focus:ring-gray-400; }
-  .btn-sm-danger   { @apply btn-sm bg-red-600 text-white hover:bg-red-700 focus:ring-red-500; }
-  .btn-sm-success  { @apply btn-sm bg-green-600 text-white hover:bg-green-700 focus:ring-green-500; }
   .card {
-    @apply bg-white rounded-xl border border-gray-200 shadow-sm;
+    @apply bg-white rounded-3xl border border-slate-200/70 shadow-[0_6px_24px_rgba(15,23,42,0.05)];
   }
   /* Inputs: höhere Touch-Area, grössere Schrift */
   .input {
-    @apply block w-full rounded-lg border border-gray-300 px-4 py-3
-           placeholder-gray-400 focus:border-blue-500 focus:outline-none focus:ring-2
-           focus:ring-blue-500 min-h-[48px];
+    @apply block w-full rounded-2xl border border-transparent bg-slate-100 px-4 py-3 text-slate-950
+           placeholder-slate-400 transition focus:border-slate-900 focus:bg-white focus:outline-none
+           focus:ring-0 min-h-[52px];
   }
   .label {
-    @apply block text-sm font-semibold text-gray-700 mb-1.5;
+    @apply block text-sm font-semibold text-slate-700 mb-1.5;
+  }
+  .eyebrow {
+    @apply text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400;
   }
   .badge {
-    @apply inline-flex items-center px-2.5 py-1 rounded-full text-sm font-semibold;
+    @apply inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap;
   }
-  .badge-pending   { @apply badge bg-yellow-100 text-yellow-800; }
+  .badge-pending   { @apply badge bg-amber-100 text-amber-900; }
   .badge-accepted  { @apply badge bg-blue-100 text-blue-800; }
+  .badge-arrived   { @apply badge bg-emerald-100 text-emerald-800; }
   .badge-progress  { @apply badge bg-indigo-100 text-indigo-800; }
-  .badge-completed { @apply badge bg-green-100 text-green-800; }
-  .badge-cancelled { @apply badge bg-gray-100 text-gray-600; }
+  .badge-completed { @apply badge bg-slate-900 text-white; }
+  .badge-cancelled { @apply badge bg-slate-100 text-slate-500; }
   .badge-warning   { @apply badge bg-red-100 text-red-700; }
+
+  /* Kachel-Auswahl (Zonen, Standnummern) */
+  .tile {
+    @apply flex flex-col items-center justify-center rounded-2xl border-2 border-transparent bg-slate-100
+           px-1 py-2.5 min-h-[58px] font-bold text-slate-900 transition select-none
+           hover:bg-slate-200 focus:outline-none focus-visible:border-slate-900 active:scale-95;
+  }
+  .tile-active {
+    @apply bg-slate-950 text-white hover:bg-slate-900;
+  }
+
+  /* Karte + Panel: mobil als Bottom-Sheet, ab lg nebeneinander */
+  .map-layout {
+    @apply lg:grid lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start lg:gap-6;
+  }
+  .map-layout-map {
+    @apply -mx-4 -mt-4 h-[44vh] min-h-[300px] overflow-hidden bg-slate-200
+           sm:mx-0 sm:mt-0 sm:rounded-3xl sm:border sm:border-slate-200
+           lg:sticky lg:top-[5.5rem] lg:h-[calc(100vh-7.5rem)] lg:min-h-[520px];
+  }
+  .map-layout-panel {
+    @apply relative z-[1] -mx-4 -mt-6 space-y-4 rounded-t-[28px] bg-[#f4f5f7] px-4 pt-5
+           shadow-[0_-12px_30px_rgba(15,23,42,0.10)]
+           sm:mx-0 sm:mt-4 sm:rounded-none sm:bg-transparent sm:px-0 sm:pt-0 sm:shadow-none lg:mt-0;
+  }
+  .sheet-handle {
+    @apply mx-auto -mt-2 mb-1 h-1.5 w-11 rounded-full bg-slate-300 sm:hidden;
+  }
+}
+
+/* ---------- Animationen ---------- */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes new-order {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+  50%      { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.35); }
+}
+@keyframes searching {
+  from { transform: translateX(-100%); }
+  to   { transform: translateX(350%); }
+}
+@keyframes map-pulse {
+  from { transform: scale(0.8); opacity: 0.55; }
+  to   { transform: scale(3); opacity: 0; }
+}
+@keyframes map-dash {
+  to { stroke-dashoffset: -22; }
+}
+@keyframes map-drop {
+  from { opacity: 0; transform: translateY(-16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.animate-rise      { animation: rise 0.32s ease-out both; }
+.animate-new-order { animation: new-order 1.4s ease-in-out 4; }
+.animate-searching { animation: searching 1.6s ease-in-out infinite; }
+
+/* ---------- Flughafenkarte ---------- */
+.airport-map {
+  position: relative;
+  overflow: hidden;
+  background: #eef0f3;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+.airport-map:active { cursor: grabbing; }
+.airport-map > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  text-rendering: optimizeSpeed;
+}
+/* Titel, Massstab und Nordpfeil gehören nur zur eigenständigen map.svg */
+.airport-map #m-chrome { display: none; }
+.airport-map-far #m-stands,
+.airport-map-far .m-lbl-zone { display: none; }
+
+.map-button {
+  @apply grid h-10 w-10 place-items-center rounded-full bg-white text-slate-800
+         shadow-[0_2px_10px_rgba(15,23,42,0.18)] transition active:scale-95 hover:bg-slate-50
+         focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900;
+}
+
+.map-marker-moving { transition: transform 1.4s linear; }
+.map-chip rect { fill: #fff; stroke: rgba(15, 23, 42, 0.14); stroke-width: 1; }
+.map-chip text,
+.map-order-text,
+.map-zone text {
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  text-anchor: middle;
+}
+.map-chip text { font-size: 11px; font-weight: 700; fill: #0f172a; }
+.map-chip-dark rect { fill: #0f172a; stroke: #fff; stroke-width: 1.5; }
+.map-chip-dark text { fill: #fff; }
+
+.map-pin { fill: #0f172a; stroke: #fff; stroke-width: 3; }
+.map-pin-core { fill: #fff; }
+.map-pin-drop { animation: map-drop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+
+.map-route,
+.map-approach {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+  stroke-linecap: round;
+  animation: map-dash 0.9s linear infinite;
+}
+.map-route { stroke: #0f172a; stroke-width: 4; stroke-dasharray: 1 10; }
+.map-approach { stroke: #059669; stroke-width: 3; stroke-dasharray: 9 13; }
+
+.map-taxi { fill: #10b981; stroke: #fff; stroke-width: 3; }
+.map-taxi-busy { fill: #f59e0b; }
+.map-taxi-own { fill: #0f172a; }
+.map-taxi-approx { stroke-dasharray: 5 3; fill-opacity: 0.82; }
+.map-taxi-icon { color: #fff; }
+
+.map-user { fill: #2563eb; stroke: #fff; stroke-width: 3; }
+.map-accuracy { fill: rgba(37, 99, 235, 0.13); stroke: rgba(37, 99, 235, 0.35); stroke-width: 1; }
+.map-accuracy-taxi { fill: rgba(15, 23, 42, 0.08); stroke: rgba(15, 23, 42, 0.25); }
+.map-pulse {
+  fill: #2563eb;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: map-pulse 1.8s ease-out infinite;
+}
+.map-pulse-amber { fill: #f59e0b; }
+
+.map-order { fill: #fbbf24; stroke: #fff; stroke-width: 3; }
+.map-order-own { fill: #0f172a; }
+.map-order-text { font-size: 12px; font-weight: 800; fill: #1c1917; }
+.map-order-own + .map-order-text { fill: #fff; }
+
+.map-zone circle { fill: #0f172a; stroke: #fff; stroke-width: 2.5; }
+.map-zone text { font-size: 13px; font-weight: 800; fill: #fff; }
+.map-zone-quiet circle { fill: #fff; fill-opacity: 0.92; stroke: rgba(15, 23, 42, 0.25); stroke-width: 1; }
+.map-zone-quiet text { font-size: 11px; fill: #334155; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise,
+  .animate-new-order,
+  .animate-searching,
+  .map-pulse,
+  .map-route,
+  .map-approach,
+  .map-pin-drop { animation: none; }
+  .map-marker-moving { transition: none; }
 }

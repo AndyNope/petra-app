@@ -1,222 +1,284 @@
-import { useState, useCallback } from 'react'
-import { RefreshCw, Car, Users, Clock, CheckCircle, XCircle, AlertTriangle } from 'lucide-react'
+import { useCallback, useState } from 'react'
+import { BellOff, BellRing, Car, Clock, RefreshCw, Users, X } from 'lucide-react'
+import AirportMap from '../components/map/AirportMap'
 import StatusBadge from '../components/shared/StatusBadge'
-import { getDispatch } from '../utils/api'
+import ErrorMessage from '../components/shared/ErrorMessage'
+import { cancelTrip, getDispatch } from '../utils/api'
 import { usePolling } from '../hooks/usePolling'
-import { ZONE_LABELS, STATUS_LABELS, formatTime } from '../utils/constants'
+import { useOrderAlert } from '../hooks/useOrderAlert'
+import { ZONE_LABELS, formatTime, placeName } from '../utils/constants'
+import { resolveLocation } from '../utils/geo'
 
-function StatCard({ label, value, sub, color = 'text-gray-900' }) {
+const STALE_AFTER_SECONDS = 120
+
+function StatCard({ label, value, tone = 'text-slate-950' }) {
   return (
-    <div className="card p-4 text-center">
-      <div className={`text-3xl font-bold tabular-nums ${color}`}>{value}</div>
-      <div className="text-sm text-gray-500 mt-1 font-medium">{label}</div>
-      {sub && <div className="text-xs text-gray-400 mt-0.5">{sub}</div>}
+    <div className="card px-3 py-3 text-center">
+      <div className={`text-2xl font-extrabold tabular-nums ${tone}`}>{value}</div>
+      <div className="mt-0.5 text-[11px] font-semibold text-slate-500">{label}</div>
     </div>
   )
 }
 
+function fullName(first, last) {
+  return [first, last].filter(Boolean).join(' ')
+}
+
 function TaxiCard({ taxi }) {
-  const free     = taxi.capacity - taxi.occupied
-  const pct      = Math.round((taxi.occupied / taxi.capacity) * 100)
-  const barColor = pct >= 100 ? 'bg-red-500' : pct >= 75 ? 'bg-yellow-400' : 'bg-green-500'
+  const free = taxi.capacity - taxi.occupied
+  const usage = Math.min(100, Math.round((taxi.occupied / taxi.capacity) * 100))
+  const stale = Number(taxi.seconds_since_seen) > STALE_AFTER_SECONDS
+  const hasGps = taxi.latitude != null && Number(taxi.gps_fresh) === 1
 
   return (
-    <div className="card p-4 space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Car size={20} className="text-gray-600 shrink-0" />
-          <span className="font-bold text-gray-900 text-lg">{taxi.radio_id}</span>
-        </div>
-        <span className="text-xs text-gray-400">
-          {formatTime(taxi.last_seen)}
+    <article className={`card space-y-3 p-4 ${stale ? 'opacity-60' : ''}`}>
+      <div className="flex items-start gap-3">
+        <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-white ${taxi.occupied > 0 ? 'bg-amber-500' : 'bg-emerald-500'}`}>
+          <Car size={20} />
         </span>
+        <div className="min-w-0 flex-1">
+          <div className="truncate font-extrabold leading-tight">{fullName(taxi.driver_first_name, taxi.driver_last_name) || 'Unbekannt'}</div>
+          <div className="text-xs text-slate-500">Taxi {taxi.radio_id} · Pers.-Nr. {taxi.driver_employee_number || '—'}</div>
+        </div>
+        <div className="text-right">
+          <div className="text-lg font-extrabold tabular-nums leading-none">
+            {taxi.occupied}<span className="text-sm font-semibold text-slate-400">/{taxi.capacity}</span>
+          </div>
+          <div className={`text-xs font-bold ${free > 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+            {free > 0 ? `${free} frei` : 'voll'}
+          </div>
+        </div>
       </div>
 
-      <div className="text-sm text-gray-600">
-        Standort: <span className="font-semibold text-gray-900">
-          {taxi.position} – {ZONE_LABELS[taxi.position] ?? '?'}
-        </span>
+      <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+        <div className={`h-full rounded-full transition-all duration-500 ${usage >= 100 ? 'bg-red-500' : usage >= 75 ? 'bg-amber-400' : 'bg-emerald-500'}`} style={{ width: `${usage}%` }} />
       </div>
 
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between text-sm">
-          <span className="flex items-center gap-1.5 text-gray-500">
-            <Users size={14} />
-            Belegung
-          </span>
-          <span className="font-semibold text-gray-900">
-            {taxi.occupied}/{taxi.capacity}
-            <span className={`ml-1.5 ${free > 0 ? 'text-green-600' : 'text-red-600'}`}>
-              ({free > 0 ? `${free} frei` : 'voll'})
-            </span>
-          </span>
-        </div>
-        <div className="h-3 bg-gray-100 rounded-full overflow-hidden">
-          <div
-            className={`h-full rounded-full transition-all ${barColor}`}
-            style={{ width: `${Math.min(pct, 100)}%` }}
-          />
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
+        <span className="font-semibold">
+          {taxi.position_detail || `Zone ${taxi.position}`}
+          <span className="ml-1.5 font-medium text-slate-500">{ZONE_LABELS[taxi.position] ?? ''}</span>
+        </span>
+        <span className="text-xs text-slate-500">
+          {stale
+            ? `keine Verbindung seit ${Math.round(Number(taxi.seconds_since_seen) / 60)} Min.`
+            : hasGps ? `GPS ±${Math.round(Number(taxi.gps_accuracy))} m` : 'Standplatz (ohne GPS)'}
+        </span>
       </div>
-    </div>
+    </article>
   )
 }
 
 export default function DispatchPage() {
-  const [data,  setData]  = useState(null)
+  const [data, setData] = useState(null)
   const [error, setError] = useState(null)
-  const [ts,    setTs]    = useState(null)
+  const [updatedAt, setUpdatedAt] = useState(null)
+  const [confirmCancelId, setConfirmCancelId] = useState(null)
+  const { soundEnabled, soundError, toggleSound, newIds, track } = useOrderAlert()
 
   const load = useCallback(async () => {
     try {
-      const res = await getDispatch()
-      setData(res)
-      setTs(new Date())
+      const result = await getDispatch()
+      track(result.open_trips.filter((trip) => trip.status === 'pending').map((trip) => trip.id))
+      setData(result)
+      setUpdatedAt(new Date())
       setError(null)
     } catch (err) {
       setError(err.message)
     }
-  }, [])
+  }, [track])
 
-  usePolling(load, 10000, true)
+  usePolling(load, 5000, true)
 
-  const stats    = data?.stats ?? {}
-  const taxis    = data?.taxis ?? []
-  const open     = data?.open_trips ?? []
-  const recent   = data?.recent ?? []
+  async function handleCancel(tripId) {
+    try {
+      await cancelTrip(tripId)
+      setConfirmCancelId(null)
+      await load()
+    } catch (err) {
+      setError(err.message)
+    }
+  }
 
-  const totalToday    = Object.values(stats).reduce((s, v) => s + (v.total || 0), 0)
-  const pendingCount  = stats.pending?.total ?? 0
-  const completedCount= stats.completed?.total ?? 0
-  const totalPax      = Object.values(stats).reduce((s, v) => s + (v.passengers || 0), 0)
+  const stats = data?.stats ?? {}
+  const taxis = data?.taxis ?? []
+  const open = data?.open_trips ?? []
+  const recent = (data?.recent ?? []).filter((trip) => ['completed', 'cancelled'].includes(trip.status))
+  const count = (status) => stats[status]?.total ?? 0
+  const pendingTrips = open.filter((trip) => trip.status === 'pending')
+
+  const place = (zone, standId) => resolveLocation(zone, standId)
+  const mapTaxis = taxis.map((taxi) => {
+    const hasGps = taxi.latitude != null && Number(taxi.gps_fresh) === 1
+    const trip = open.find((entry) => Number(entry.taxi_id) === Number(taxi.id))
+    const target = trip && (trip.status === 'in_progress'
+      ? place(trip.dropoff_zone, trip.dropoff_detail)
+      : place(trip.pickup_zone, trip.pickup_detail))
+    return {
+      id: taxi.id,
+      ...(hasGps
+        ? { latitude: Number(taxi.latitude), longitude: Number(taxi.longitude) }
+        : place(taxi.position, taxi.position_detail)),
+      approximate: !hasGps,
+      accuracy: hasGps ? Number(taxi.gps_accuracy) : 0,
+      busy: taxi.occupied > 0,
+      label: taxi.radio_id,
+      routeTo: target || null,
+    }
+  })
+  const mapOrders = pendingTrips.map((trip, index) => ({
+    id: trip.id,
+    ...place(trip.pickup_zone, trip.pickup_detail),
+    label: String(index + 1),
+    isNew: newIds.has(String(trip.id)),
+  }))
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <h1 className="text-base font-bold text-gray-900">Disposition</h1>
-        <div className="flex items-center gap-1.5 text-xs text-gray-400">
-          <RefreshCw size={12} />
-          {ts ? formatTime(ts.toISOString()) : 'Wird geladen…'}
-        </div>
+    <div className="map-layout">
+      <div className="map-layout-map">
+        <AirportMap className="h-full w-full" taxis={mapTaxis} orders={mapOrders} focusKey="dispatch">
+          <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
+            <span className="rounded-full bg-white/95 px-2.5 py-1 shadow"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-emerald-500" />frei</span>
+            <span className="rounded-full bg-white/95 px-2.5 py-1 shadow"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-amber-500" />besetzt</span>
+            <span className="rounded-full bg-white/95 px-2.5 py-1 shadow"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-amber-300" />Auftrag</span>
+          </div>
+        </AirportMap>
       </div>
 
-      {error && (
-        <div className="flex items-center gap-2 text-red-600 text-sm rounded-lg bg-red-50 border border-red-200 px-3 py-3">
-          <AlertTriangle size={16} />
-          {error}
+      <div className="map-layout-panel">
+        <div className="sheet-handle" />
+
+        <div className="flex items-center justify-between gap-3 px-1">
+          <div>
+            <h1 className="text-xl font-extrabold tracking-tight">Disposition</h1>
+            <p className="flex items-center gap-1.5 text-xs text-slate-500">
+              <RefreshCw size={11} /> {updatedAt ? `Aktualisiert ${formatTime(updatedAt.toISOString())}` : 'Wird geladen …'}
+            </p>
+          </div>
+          <button
+            type="button"
+            className={`btn min-h-[44px] px-4 text-sm ${soundEnabled ? 'bg-slate-950 text-white hover:bg-slate-800' : 'bg-white text-slate-900 hover:bg-slate-100'}`}
+            aria-pressed={soundEnabled}
+            onClick={toggleSound}
+          >
+            {soundEnabled ? <BellRing size={16} /> : <BellOff size={16} />} {soundEnabled ? 'Ton an' : 'Ton aus'}
+          </button>
         </div>
-      )}
 
-      {/* Statistiken — 2x2 auf Klein, 4er-Reihe ab sm */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <StatCard label="Auftraege heute" value={totalToday} />
-        <StatCard
-          label="Ausstehend"
-          value={pendingCount}
-          color={pendingCount > 0 ? 'text-yellow-600' : 'text-gray-900'}
-        />
-        <StatCard label="Abgeschlossen" value={completedCount} color="text-green-600" />
-        <StatCard label="Personen bef." value={totalPax} />
-      </div>
+        <ErrorMessage message={error || soundError} />
 
-      {/* Taxis */}
-      <section>
-        <h2 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">
-          Aktive Taxis
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {taxis.length === 0 && (
-            <div className="card p-6 text-center text-gray-400 text-sm sm:col-span-2">
-              Keine aktiven Taxis angemeldet
-            </div>
-          )}
-          {taxis.map((t) => <TaxiCard key={t.id} taxi={t} />)}
+        <div className="grid grid-cols-4 gap-2">
+          <StatCard label="Offen" value={count('pending')} tone={count('pending') > 0 ? 'text-amber-600' : 'text-slate-950'} />
+          <StatCard label="Unterwegs" value={count('accepted') + count('arrived') + count('in_progress')} />
+          <StatCard label="Erledigt" value={count('completed')} tone="text-emerald-600" />
+          <StatCard label="Pers. bef." value={stats.completed?.passengers ?? 0} />
         </div>
-      </section>
 
-      {/* Offene Auftraege */}
-      <section>
-        <h2 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">
-          Offene Auftraege ({open.length})
-        </h2>
-        <div className="card divide-y divide-gray-100">
-          {open.length === 0 && (
-            <div className="p-6 text-center text-gray-400 text-sm">
-              Keine offenen Auftraege
-            </div>
-          )}
-          {open.map((trip) => (
-            <div key={trip.id} className="px-4 py-3.5 space-y-1.5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex-1 min-w-0">
-                  <span className="font-semibold text-gray-900">
-                    {trip.pickup_zone}{trip.pickup_detail ? ` (${trip.pickup_detail})` : ''}
-                    {' '}&rarr;{' '}
-                    {trip.dropoff_zone}{trip.dropoff_detail ? ` (${trip.dropoff_detail})` : ''}
+        <section className="space-y-3">
+          <h2 className="eyebrow px-1">Offene Aufträge ({open.length})</h2>
+          {open.length === 0 && <div className="card p-6 text-center text-sm text-slate-400">Keine offenen Aufträge</div>}
+          {open.map((trip) => {
+            const isNew = newIds.has(String(trip.id))
+            const pendingNumber = pendingTrips.indexOf(trip) + 1
+            const driver = fullName(trip.driver_first_name, trip.driver_last_name)
+            return (
+              <article key={trip.id} className={`card space-y-2.5 p-4 ${isNew ? 'animate-new-order ring-2 ring-amber-400' : ''}`}>
+                <div className="flex items-start gap-3">
+                  <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-extrabold ${pendingNumber ? 'bg-amber-300 text-stone-900' : 'bg-slate-950 text-white'}`}>
+                    {pendingNumber || <Car size={15} />}
                   </span>
-                  <div className="flex items-center gap-3 text-sm text-gray-500 mt-1">
-                    <span className="flex items-center gap-1">
-                      <Users size={13} />
-                      {trip.passengers} Pax
-                    </span>
-                    {trip.taxi_radio_id && (
-                      <span className="flex items-center gap-1">
-                        <Car size={13} />
-                        {trip.taxi_radio_id}
+                  <div className="min-w-0 flex-1">
+                    <div className="font-extrabold leading-tight">
+                      {placeName(trip.pickup_zone, trip.pickup_detail)}
+                      <span className="mx-1.5 text-slate-300">→</span>
+                      {placeName(trip.dropoff_zone, trip.dropoff_detail)}
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      {ZONE_LABELS[trip.pickup_zone]} → {ZONE_LABELS[trip.dropoff_zone]} · #{trip.id}
+                    </div>
+                  </div>
+                  <div className="flex flex-col items-end gap-1">
+                    {isNew && <span className="badge bg-amber-400 text-stone-900">Neu</span>}
+                    <StatusBadge status={trip.status} overflow={trip.overflow_warning} />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600">
+                  <span className="flex items-center gap-1.5"><Users size={14} /> {trip.passengers}</span>
+                  <span className="flex items-center gap-1.5">
+                    <Clock size={14} /> {formatTime(trip.requested_at)}
+                    {trip.status === 'pending' && Number(trip.waiting_seconds) >= 60 && (
+                      <span className={Number(trip.waiting_seconds) >= 600 ? 'font-bold text-red-600' : ''}>
+                        · wartet {Math.floor(Number(trip.waiting_seconds) / 60)} Min.
                       </span>
                     )}
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {trip.overflow_warning == 1 && (
-                    <AlertTriangle size={15} className="text-red-500" />
-                  )}
-                  <StatusBadge status={trip.status} overflow={trip.overflow_warning} />
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Verlauf */}
-      <section>
-        <h2 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">
-          Letzte Fahrten
-        </h2>
-        <div className="card divide-y divide-gray-100">
-          {recent.length === 0 && (
-            <div className="p-6 text-center text-gray-400 text-sm">Noch keine Fahrten</div>
-          )}
-          {recent.map((trip) => (
-            <div key={trip.id} className="px-4 py-3 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 flex-1 min-w-0">
-                {trip.status === 'completed'
-                  ? <CheckCircle size={16} className="text-green-500 shrink-0" />
-                  : trip.status === 'cancelled'
-                  ? <XCircle size={16} className="text-gray-400 shrink-0" />
-                  : <Clock size={16} className="text-yellow-500 shrink-0" />}
-                <div className="min-w-0">
-                  <div className="font-medium text-gray-900 text-sm">
-                    {trip.pickup_zone} &rarr; {trip.dropoff_zone}
-                    <span className="text-gray-500 font-normal ml-1">({trip.passengers} Pax)</span>
-                  </div>
+                  </span>
                   {trip.taxi_radio_id && (
-                    <div className="text-xs text-gray-400 flex items-center gap-1 mt-0.5">
-                      <Car size={11} />
-                      {trip.taxi_radio_id}
-                    </div>
+                    <span className="flex items-center gap-1.5 font-semibold text-slate-950">
+                      <Car size={14} /> {trip.taxi_radio_id}{driver && ` · ${driver}`}
+                    </span>
                   )}
                 </div>
-              </div>
-              <div className="flex flex-col items-end gap-1 shrink-0">
-                <StatusBadge status={trip.status} />
-                <span className="text-xs text-gray-400">{formatTime(trip.requested_at)}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
+
+                <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+                  <span className="min-w-0 truncate">
+                    Bestellt von {fullName(trip.requester_first_name, trip.requester_last_name) || 'Unbekannt'}
+                    {trip.requester_employee_number && ` · Pers.-Nr. ${trip.requester_employee_number}`}
+                  </span>
+                  {confirmCancelId === trip.id ? (
+                    <span className="flex shrink-0 gap-1">
+                      <button type="button" className="btn-ghost min-h-[32px] py-1" onClick={() => setConfirmCancelId(null)}>Nein</button>
+                      <button type="button" className="btn-ghost min-h-[32px] bg-red-50 py-1 text-red-700 hover:bg-red-100 hover:text-red-800" onClick={() => handleCancel(trip.id)}>
+                        Ja, stornieren
+                      </button>
+                    </span>
+                  ) : (
+                    <button type="button" className="btn-ghost min-h-[32px] shrink-0 py-1" onClick={() => setConfirmCancelId(trip.id)}>
+                      <X size={13} /> Stornieren
+                    </button>
+                  )}
+                </div>
+              </article>
+            )
+          })}
+        </section>
+
+        <section className="space-y-3">
+          <h2 className="eyebrow px-1">Aktive Taxis ({taxis.length})</h2>
+          {taxis.length === 0 && <div className="card p-6 text-center text-sm text-slate-400">Keine aktiven Taxis angemeldet</div>}
+          {taxis.map((taxi) => <TaxiCard key={taxi.id} taxi={taxi} />)}
+        </section>
+
+        <section className="space-y-3">
+          <h2 className="eyebrow px-1">Letzte Fahrten</h2>
+          <div className="card divide-y divide-slate-100">
+            {recent.length === 0 && <div className="p-6 text-center text-sm text-slate-400">Noch keine abgeschlossenen Fahrten</div>}
+            {recent.map((trip) => {
+              const driver = fullName(trip.driver_first_name, trip.driver_last_name)
+              return (
+                <div key={trip.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold">
+                      {placeName(trip.pickup_zone, trip.pickup_detail)}
+                      <span className="mx-1.5 text-slate-300">→</span>
+                      {placeName(trip.dropoff_zone, trip.dropoff_detail)}
+                      <span className="ml-1.5 font-medium text-slate-500">{trip.passengers} Pers.</span>
+                    </div>
+                    <div className="truncate text-xs text-slate-500">
+                      {fullName(trip.requester_first_name, trip.requester_last_name) || 'Unbekannt'}
+                      {trip.taxi_radio_id && ` · Taxi ${trip.taxi_radio_id}${driver ? ` (${driver})` : ''}`}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    <StatusBadge status={trip.status} />
+                    <span className="text-xs tabular-nums text-slate-400">{formatTime(trip.completed_at || trip.requested_at)}</span>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      </div>
     </div>
   )
 }

@@ -16,7 +16,11 @@ try {
 
     // Taxi-Uebersicht
     $taxis = $pdo->query(
-        "SELECT id, radio_id, position, capacity, occupied, last_seen,
+        "SELECT id, radio_id, driver_employee_number, driver_first_name, driver_last_name,
+                position, position_detail, latitude, longitude, gps_accuracy, gps_updated_at,
+                (gps_updated_at >= NOW() - INTERVAL 120 SECOND) AS gps_fresh,
+                capacity, occupied, last_seen,
+                TIMESTAMPDIFF(SECOND, last_seen, NOW()) AS seconds_since_seen,
                 (capacity - occupied) AS free_seats
          FROM taxis WHERE active = 1 ORDER BY last_seen DESC, radio_id"
     )->fetchAll();
@@ -39,10 +43,12 @@ try {
 
     // Letzte 50 abgeschlossene Auftraege
     $recent = $pdo->query(
-        "SELECT t.id, t.pickup_zone, t.pickup_detail, t.dropoff_zone, t.dropoff_detail,
+        "        SELECT t.id, t.requester_employee_number, t.requester_first_name, t.requester_last_name,
+               t.pickup_zone, t.pickup_detail, t.dropoff_zone, t.dropoff_detail,
                 t.passengers, t.status, t.overflow_warning,
                 t.requested_at, t.accepted_at, t.completed_at,
-                tx.radio_id AS taxi_radio_id
+               tx.radio_id AS taxi_radio_id, tx.driver_employee_number,
+               tx.driver_first_name, tx.driver_last_name
          FROM trips t
          LEFT JOIN taxis tx ON tx.id = t.taxi_id
          ORDER BY t.requested_at DESC
@@ -51,12 +57,16 @@ try {
 
     // Offene Auftraege mit Zuweisung
     $open = $pdo->query(
-        "SELECT t.id, t.pickup_zone, t.pickup_detail, t.dropoff_zone, t.dropoff_detail,
+        "        SELECT t.id, t.requester_employee_number, t.requester_first_name, t.requester_last_name,
+               t.pickup_zone, t.pickup_detail, t.dropoff_zone, t.dropoff_detail,
                 t.passengers, t.status, t.overflow_warning, t.requested_at,
-                tx.radio_id AS taxi_radio_id
+                t.accepted_at, t.arrived_at, t.started_at, t.taxi_id,
+                TIMESTAMPDIFF(SECOND, t.requested_at, NOW()) AS waiting_seconds,
+               tx.radio_id AS taxi_radio_id, tx.driver_employee_number,
+               tx.driver_first_name, tx.driver_last_name
          FROM trips t
          LEFT JOIN taxis tx ON tx.id = t.taxi_id
-         WHERE t.status IN ('pending','accepted','in_progress')
+         WHERE t.status IN ('pending','accepted','arrived','in_progress')
          ORDER BY t.requested_at ASC"
     )->fetchAll();
 

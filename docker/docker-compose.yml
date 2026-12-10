@@ -8,6 +8,7 @@ services:
       MYSQL_DATABASE: petra
       MYSQL_USER: petra_user
       MYSQL_PASSWORD: petra_pass
+      TZ: Europe/Zurich
     volumes:
       - db_data:/var/lib/mysql
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -47,6 +48,7 @@ services:
     restart: unless-stopped
     volumes:
       - ../frontend/src:/app/src
+      - ../frontend/public:/app/public
     ports:
       - "3000:3000"
     environment:

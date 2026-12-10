@@ -18,12 +18,51 @@ $action = null;
 $tripId = null;
 if (count($pathParts) >= 3) {
     $last = $pathParts[count($pathParts) - 1];
-    if (in_array($last, ['accept', 'complete', 'cancel'], true)) {
+    if (in_array($last, ['accept', 'arrive', 'start', 'complete', 'cancel', 'release'], true)) {
         $action = $last;
         $tripId = (int) $pathParts[count($pathParts) - 2];
     } elseif (is_numeric($last)) {
         $tripId = (int) $last;
     }
+}
+
+/**
+ * Laedt einen Auftrag samt Angaben zum zugewiesenen Taxi. Der GPS-Standort wird nur
+ * waehrend einer aktiven Fahrt und nur bei frischem Fix (max. 2 Minuten alt) geliefert.
+ */
+function fetchTrip(PDO $pdo, int $tripId): array|false
+{
+    $stmt = $pdo->prepare(
+        "SELECT t.*,
+                tx.radio_id AS taxi_radio_id,
+                tx.position AS taxi_position,
+                tx.position_detail AS taxi_position_detail,
+                tx.capacity AS taxi_capacity,
+                tx.driver_first_name,
+                tx.driver_last_name,
+                CASE WHEN t.status IN ('accepted', 'arrived', 'in_progress')
+                          AND tx.gps_updated_at >= NOW() - INTERVAL 120 SECOND
+                     THEN tx.latitude END AS taxi_latitude,
+                CASE WHEN t.status IN ('accepted', 'arrived', 'in_progress')
+                          AND tx.gps_updated_at >= NOW() - INTERVAL 120 SECOND
+                     THEN tx.longitude END AS taxi_longitude
+         FROM trips t LEFT JOIN taxis tx ON tx.id = t.taxi_id
+         WHERE t.id = ?"
+    );
+    $stmt->execute([$tripId]);
+    return $stmt->fetch();
+}
+
+function refreshTaxiLoad(PDO $pdo, int $taxiId): int
+{
+    $loadStmt = $pdo->prepare(
+        "SELECT COALESCE(SUM(passengers), 0)
+         FROM trips WHERE taxi_id = ? AND status IN ('accepted', 'arrived', 'in_progress')"
+    );
+    $loadStmt->execute([$taxiId]);
+    $currentLoad = (int)$loadStmt->fetchColumn();
+    $pdo->prepare("UPDATE taxis SET occupied = ? WHERE id = ?")->execute([$currentLoad, $taxiId]);
+    return $currentLoad;
 }
 
 try {
@@ -36,30 +75,29 @@ try {
         $tripIdFilter = isset($_GET['trip_id']) ? (int)$_GET['trip_id'] : null;
 
         if ($tripIdFilter) {
-            $stmt = $pdo->prepare(
-                "SELECT t.*, tx.radio_id AS taxi_radio_id
-                 FROM trips t LEFT JOIN taxis tx ON tx.id = t.taxi_id
-                 WHERE t.id = ?"
-            );
-            $stmt->execute([$tripIdFilter]);
-            $trip = $stmt->fetch();
-            jsonResponse($trip ?: []);
+            $trip = fetchTrip($pdo, $tripIdFilter);
+            if (!$trip) {
+                errorResponse('Auftrag nicht gefunden.', 404);
+            }
+            jsonResponse($trip);
         }
 
-        $allowedStatuses = ['pending', 'accepted', 'in_progress', 'completed', 'all'];
+        $allowedStatuses = ['pending', 'accepted', 'arrived', 'in_progress', 'completed', 'all'];
         if (!in_array($statusFilter, $allowedStatuses, true)) {
             $statusFilter = 'pending';
         }
 
         if ($statusFilter === 'all') {
             $stmt = $pdo->query(
-                "SELECT t.*, tx.radio_id AS taxi_radio_id, tx.position AS taxi_position
+                "SELECT t.*, tx.radio_id AS taxi_radio_id, tx.position AS taxi_position,
+                        TIMESTAMPDIFF(SECOND, t.requested_at, NOW()) AS waiting_seconds
                  FROM trips t LEFT JOIN taxis tx ON tx.id = t.taxi_id
                  ORDER BY t.requested_at DESC LIMIT 200"
             );
         } else {
             $stmt = $pdo->prepare(
-                "SELECT t.*, tx.radio_id AS taxi_radio_id, tx.position AS taxi_position
+                "SELECT t.*, tx.radio_id AS taxi_radio_id, tx.position AS taxi_position,
+                        TIMESTAMPDIFF(SECOND, t.requested_at, NOW()) AS waiting_seconds
                  FROM trips t LEFT JOIN taxis tx ON tx.id = t.taxi_id
                  WHERE t.status = ?
                  ORDER BY t.requested_at ASC"
@@ -70,11 +108,41 @@ try {
 
         // Prio-Sortierung fuer Taxi-Ansicht
         if ($taxiId && $statusFilter === 'pending') {
-            $taxiStmt = $pdo->prepare("SELECT position FROM taxis WHERE id = ? AND active = 1");
+            // Lebenszeichen: die Taxi-Ansicht fragt offene Auftraege alle paar Sekunden ab.
+            $pdo->prepare("UPDATE taxis SET last_seen = NOW() WHERE id = ? AND active = 1")
+                ->execute([$taxiId]);
+
+            $taxiStmt = $pdo->prepare(
+                "SELECT position, position_detail, latitude, longitude,
+                        (gps_updated_at >= NOW() - INTERVAL 120 SECOND) AS gps_fresh
+                 FROM taxis WHERE id = ? AND active = 1"
+            );
             $taxiStmt->execute([$taxiId]);
-            $taxiPos = $taxiStmt->fetchColumn();
-            if ($taxiPos) {
-                $trips = sortTripsByPriority($taxiPos, $trips);
+            $taxi = $taxiStmt->fetch();
+            if ($taxi) {
+                $hasFreshGps = $taxi['latitude'] !== null
+                    && $taxi['longitude'] !== null
+                    && (int)$taxi['gps_fresh'] === 1;
+                if ($hasFreshGps) {
+                    // Naehe-Sortierung: gelernte Staende (>= 3 Taxis) vor Kartenkoordinaten.
+                    $stands = $pdo->query(
+                        "SELECT stand_id, latitude, longitude, sample_count
+                         FROM stand_positions WHERE sample_count >= 3"
+                    )->fetchAll();
+                    $trips = sortTripsByGps(
+                        (float)$taxi['latitude'],
+                        (float)$taxi['longitude'],
+                        $trips,
+                        $stands
+                    );
+                } else {
+                    // Ohne GPS: gleicher Standplatz zuerst, sonst Zonenprioritaet.
+                    $trips = sortTripsByPriority(
+                        $taxi['position'],
+                        $trips,
+                        $taxi['position_detail']
+                    );
+                }
             }
         }
 
@@ -83,13 +151,7 @@ try {
 
     // GET /api/trips/{id} - Einzelnen Auftrag abrufen
     if ($method === 'GET' && $tripId && $action === null) {
-        $stmt = $pdo->prepare(
-            "SELECT t.*, tx.radio_id AS taxi_radio_id, tx.position AS taxi_position
-             FROM trips t LEFT JOIN taxis tx ON tx.id = t.taxi_id
-             WHERE t.id = ?"
-        );
-        $stmt->execute([$tripId]);
-        $trip = $stmt->fetch();
+        $trip = fetchTrip($pdo, $tripId);
         if (!$trip) {
             errorResponse('Auftrag nicht gefunden.', 404);
         }
@@ -99,12 +161,22 @@ try {
     // POST /api/trips - Neuen Auftrag erstellen (Mitarbeiter)
     if ($method === 'POST' && $tripId === null) {
         $body = requestBody();
-        requireFields($body, ['pickup_zone', 'dropoff_zone', 'passengers']);
+        requireFields($body, [
+            'pickup_zone',
+            'dropoff_zone',
+            'passengers',
+            'requester_employee_number',
+            'requester_first_name',
+            'requester_last_name',
+        ]);
 
         $pickupZone   = strtoupper(trim((string)$body['pickup_zone']));
         $dropoffZone  = strtoupper(trim((string)$body['dropoff_zone']));
-        $pickupDetail = trim((string)($body['pickup_detail'] ?? '')) ?: null;
-        $dropoffDetail= trim((string)($body['dropoff_detail'] ?? '')) ?: null;
+        $pickupDetail = strtoupper(trim((string)($body['pickup_detail'] ?? ''))) ?: null;
+        $dropoffDetail= strtoupper(trim((string)($body['dropoff_detail'] ?? ''))) ?: null;
+        $employeeNumber = trim((string)$body['requester_employee_number']);
+        $firstName = trim((string)$body['requester_first_name']);
+        $lastName = trim((string)$body['requester_last_name']);
         $passengers   = max(1, (int)$body['passengers']);
 
         if (!in_array($pickupZone, validZones(), true)) {
@@ -113,19 +185,43 @@ try {
         if (!in_array($dropoffZone, validZones(), true)) {
             errorResponse('Ungueltige Zielposition: ' . $dropoffZone);
         }
+        if (
+            ($pickupDetail !== null && strlen($pickupDetail) > 20) ||
+            ($dropoffDetail !== null && strlen($dropoffDetail) > 20)
+        ) {
+            errorResponse('Standnummer darf maximal 20 Zeichen lang sein.');
+        }
+        if ($pickupZone === $dropoffZone && $pickupDetail === $dropoffDetail) {
+            errorResponse('Abhol- und Zielort dürfen nicht identisch sein.');
+        }
         if ($passengers < 1 || $passengers > 16) {
             errorResponse('Anzahl Mitfahrende muss zwischen 1 und 16 liegen.');
         }
+        if ($employeeNumber === '' || strlen($employeeNumber) > 32) {
+            errorResponse('Personalnummer muss zwischen 1 und 32 Zeichen lang sein.');
+        }
+        if ($firstName === '' || strlen($firstName) > 60 || $lastName === '' || strlen($lastName) > 60) {
+            errorResponse('Vor- und Nachname müssen jeweils zwischen 1 und 60 Zeichen lang sein.');
+        }
 
         $stmt = $pdo->prepare(
-            "INSERT INTO trips (pickup_zone, pickup_detail, dropoff_zone, dropoff_detail, passengers)
-             VALUES (?, ?, ?, ?, ?)"
+            "INSERT INTO trips (
+                pickup_zone, pickup_detail, dropoff_zone, dropoff_detail,
+                requester_employee_number, requester_first_name, requester_last_name, passengers
+             )
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
         );
-        $stmt->execute([$pickupZone, $pickupDetail, $dropoffZone, $dropoffDetail, $passengers]);
-        $newId = (int)$pdo->lastInsertId();
-
-        $trip = $pdo->query("SELECT * FROM trips WHERE id = {$newId}")->fetch();
-        jsonResponse($trip, 201);
+        $stmt->execute([
+            $pickupZone,
+            $pickupDetail,
+            $dropoffZone,
+            $dropoffDetail,
+            $employeeNumber,
+            $firstName,
+            $lastName,
+            $passengers,
+        ]);
+        jsonResponse(fetchTrip($pdo, (int)$pdo->lastInsertId()), 201);
     }
 
     // PATCH /api/trips/{id}/accept - Auftrag annehmen (Taxi)
@@ -150,7 +246,7 @@ try {
         // Aktuelle Last des Taxis ermitteln
         $loadStmt = $pdo->prepare(
             "SELECT COALESCE(SUM(passengers), 0)
-             FROM trips WHERE taxi_id = ? AND status IN ('accepted', 'in_progress')"
+             FROM trips WHERE taxi_id = ? AND status IN ('accepted', 'arrived', 'in_progress')"
         );
         $loadStmt->execute([$taxiId]);
         $currentLoad = (int)$loadStmt->fetchColumn();
@@ -171,8 +267,54 @@ try {
         // Belegte Plaetze im Taxi aktualisieren
         $pdo->prepare("UPDATE taxis SET occupied = ? WHERE id = ?")->execute([$newLoad, $taxiId]);
 
-        $trip = $pdo->query("SELECT * FROM trips WHERE id = {$tripId}")->fetch();
-        jsonResponse($trip);
+        jsonResponse(fetchTrip($pdo, $tripId));
+    }
+
+    // PATCH /api/trips/{id}/arrive - Taxi ist am Abholort
+    // PATCH /api/trips/{id}/start - Passagiere sind im Taxi
+    if ($method === 'PATCH' && $tripId && in_array($action, ['arrive', 'start'], true)) {
+        $body = requestBody();
+        $taxiId = isset($body['taxi_id']) ? (int)$body['taxi_id'] : 0;
+        if (!$taxiId) {
+            errorResponse('taxi_id fehlt.');
+        }
+
+        $fromStatus = $action === 'arrive' ? 'accepted' : 'arrived';
+        $toStatus = $action === 'arrive' ? 'arrived' : 'in_progress';
+        $timeColumn = $action === 'arrive' ? 'arrived_at' : 'started_at';
+        $stmt = $pdo->prepare(
+            "UPDATE trips
+             SET status = ?, {$timeColumn} = NOW()
+             WHERE id = ? AND taxi_id = ? AND status = ?"
+        );
+        $stmt->execute([$toStatus, $tripId, $taxiId, $fromStatus]);
+        if ($stmt->rowCount() === 0) {
+            errorResponse('Fahrtstatus kann nicht geändert werden.', 409);
+        }
+
+        jsonResponse(fetchTrip($pdo, $tripId));
+    }
+
+    // PATCH /api/trips/{id}/release - Angenommenen Auftrag zurueckgeben (Taxi)
+    if ($method === 'PATCH' && $tripId && $action === 'release') {
+        $body = requestBody();
+        $taxiId = isset($body['taxi_id']) ? (int)$body['taxi_id'] : 0;
+        if (!$taxiId) {
+            errorResponse('taxi_id fehlt.');
+        }
+
+        $stmt = $pdo->prepare(
+            "UPDATE trips
+             SET status = 'pending', taxi_id = NULL, accepted_at = NULL, arrived_at = NULL, overflow_warning = 0
+             WHERE id = ? AND taxi_id = ? AND status IN ('accepted', 'arrived')"
+        );
+        $stmt->execute([$tripId, $taxiId]);
+        if ($stmt->rowCount() === 0) {
+            errorResponse('Auftrag kann nicht zurückgegeben werden.', 409);
+        }
+
+        $remainingLoad = refreshTaxiLoad($pdo, $taxiId);
+        jsonResponse(['ok' => true, 'remaining_load' => $remainingLoad]);
     }
 
     // PATCH /api/trips/{id}/complete - Auftrag abschliessen (Taxi)
@@ -180,13 +322,17 @@ try {
         $body      = requestBody();
         $taxiId    = isset($body['taxi_id']) ? (int)$body['taxi_id'] : 0;
         $newZone   = strtoupper(trim((string)($body['position'] ?? '')));
+        $newDetail = strtoupper(trim((string)($body['position_detail'] ?? ''))) ?: null;
+        if ($newDetail !== null && strlen($newDetail) > 20) {
+            errorResponse('Standnummer darf maximal 20 Zeichen lang sein.');
+        }
 
         if (!$taxiId) {
             errorResponse('taxi_id fehlt.');
         }
 
         $trip = $pdo->query(
-            "SELECT * FROM trips WHERE id = {$tripId} AND taxi_id = {$taxiId} AND status IN ('accepted','in_progress')"
+            "SELECT * FROM trips WHERE id = {$tripId} AND taxi_id = {$taxiId} AND status = 'in_progress'"
         )->fetch();
         if (!$trip) {
             errorResponse('Auftrag nicht gefunden oder nicht zugewiesen.', 404);
@@ -198,43 +344,36 @@ try {
 
         // Standort aktualisieren und Belegung neu berechnen
         if ($newZone && in_array($newZone, validZones(), true)) {
-            $pdo->prepare("UPDATE taxis SET position = ? WHERE id = ?")->execute([$newZone, $taxiId]);
+            $pdo->prepare("UPDATE taxis SET position = ?, position_detail = ? WHERE id = ?")
+                ->execute([$newZone, $newDetail, $taxiId]);
         }
 
-        $loadStmt = $pdo->prepare(
-            "SELECT COALESCE(SUM(passengers), 0)
-             FROM trips WHERE taxi_id = ? AND status IN ('accepted', 'in_progress')"
-        );
-        $loadStmt->execute([$taxiId]);
-        $currentLoad = (int)$loadStmt->fetchColumn();
-        $pdo->prepare("UPDATE taxis SET occupied = ? WHERE id = ?")->execute([$currentLoad, $taxiId]);
+        $currentLoad = refreshTaxiLoad($pdo, $taxiId);
 
         jsonResponse(['ok' => true, 'remaining_load' => $currentLoad]);
     }
 
     // PATCH /api/trips/{id}/cancel - Auftrag stornieren
     if ($method === 'PATCH' && $tripId && $action === 'cancel') {
-        $body   = requestBody();
-        $taxiId = isset($body['taxi_id']) ? (int)$body['taxi_id'] : null;
-
         $trip = $pdo->query("SELECT * FROM trips WHERE id = {$tripId}")->fetch();
-        if (!$trip || in_array($trip['status'], ['completed', 'cancelled'], true)) {
+        if (!$trip) {
+            errorResponse('Auftrag nicht gefunden.', 404);
+        }
+        $stmt = $pdo->prepare(
+            "UPDATE trips SET status = 'cancelled'
+             WHERE id = ? AND status IN ('pending', 'accepted', 'arrived', 'in_progress')"
+        );
+        $stmt->execute([$tripId]);
+        if ($stmt->rowCount() === 0) {
             errorResponse('Auftrag kann nicht storniert werden.', 409);
         }
 
-        $pdo->prepare("UPDATE trips SET status = 'cancelled' WHERE id = ?")->execute([$tripId]);
-
-        if ($taxiId) {
-            $loadStmt = $pdo->prepare(
-                "SELECT COALESCE(SUM(passengers), 0)
-                 FROM trips WHERE taxi_id = ? AND status IN ('accepted', 'in_progress')"
-            );
-            $loadStmt->execute([$taxiId]);
-            $currentLoad = (int)$loadStmt->fetchColumn();
-            $pdo->prepare("UPDATE taxis SET occupied = ? WHERE id = ?")->execute([$currentLoad, $taxiId]);
+        // Belegung des zugewiesenen Taxis anhand der Datenbank neu berechnen.
+        if ($trip['taxi_id'] !== null) {
+            refreshTaxiLoad($pdo, (int)$trip['taxi_id']);
         }
 
-        jsonResponse(['ok' => true]);
+        jsonResponse(fetchTrip($pdo, $tripId));
     }
 
     errorResponse('Endpunkt nicht gefunden.', 404);

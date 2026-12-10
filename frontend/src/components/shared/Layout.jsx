@@ -1,48 +1,66 @@
-import { Outlet, NavLink } from 'react-router-dom'
-import { Users, Car, Radio } from 'lucide-react'
-
-const navItems = [
-  { to: '/employee', label: 'Mitarbeiter', Icon: Users },
-  { to: '/taxi',     label: 'Taxi',        Icon: Car },
-  { to: '/dispatch', label: 'Disposition', Icon: Radio },
-]
+import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { ArrowDown, UserRound } from 'lucide-react'
+import { useSession } from '../../context/SessionContext'
+import { ROLE_PATHS } from '../../utils/constants'
 
 export default function Layout() {
+  const { profile, setProfile } = useSession()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const showRoleSelect = profile && location.pathname !== '/'
+
+  function handleRoleChange(event) {
+    const role = event.target.value
+    setProfile({ ...profile, role })
+    navigate(ROLE_PATHS[role])
+  }
+
   return (
-    <div className="min-h-screen flex flex-col bg-gray-100">
-      {/* Schmaler Header — nur Titel */}
-      <header className="bg-blue-800 text-white sticky top-0 z-10">
-        <div className="max-w-5xl mx-auto px-4 py-3">
-          <span className="font-semibold tracking-wide text-lg">Vorfeld Taxi — ZRH</span>
+    <div className="min-h-screen text-slate-950">
+      <header className="sticky top-0 z-20 border-b border-slate-200/70 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2.5">
+          <button
+            type="button"
+            className="flex items-center gap-3 text-left"
+            onClick={() => navigate('/')}
+            aria-label="Profil und Rolle bearbeiten"
+          >
+            <span className="grid h-10 w-10 place-items-center rounded-2xl bg-slate-950 text-sm font-black text-white">
+              P
+            </span>
+            <span>
+              <span className="block text-sm font-bold tracking-wide">PETRA</span>
+              <span className="block text-xs text-slate-500">Vorfeld Taxi · ZRH</span>
+            </span>
+          </button>
+          {showRoleSelect ? (
+            <label className="relative flex items-center gap-2">
+              <span className="sr-only">Ich bin</span>
+              <select
+                value={profile.role}
+                onChange={handleRoleChange}
+                className="min-h-11 appearance-none rounded-xl border border-slate-200 bg-slate-50 py-2 pl-3 pr-9 text-sm font-semibold focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-200"
+              >
+                {Object.keys(ROLE_PATHS).map((role) => (
+                  <option key={role} value={role}>{role}</option>
+                ))}
+              </select>
+              <ArrowDown size={14} className="pointer-events-none absolute right-3 text-slate-500" />
+            </label>
+          ) : profile ? (
+            <div className="hidden items-center gap-2 text-right sm:flex">
+              <UserRound size={16} className="text-slate-500" />
+              <span className="text-sm font-semibold">{profile.firstName} {profile.lastName}</span>
+            </div>
+          ) : (
+            <span className="text-xs font-medium text-slate-500">Schnell & unkompliziert</span>
+          )}
         </div>
       </header>
 
-      {/* pb-24 damit Inhalt nicht hinter Bottom-Nav verschwindet */}
-      <main className="flex-1 max-w-5xl mx-auto w-full px-4 py-5 pb-24">
+      <main className="mx-auto w-full max-w-6xl px-4 py-4 sm:py-6">
         <Outlet />
       </main>
-
-      {/* Fixe Bottom-Navigation — Daumen-Zone, mindestens 64px hoch */}
-      <nav className="fixed bottom-0 inset-x-0 bg-white border-t border-gray-200 z-10">
-        <div className="max-w-5xl mx-auto flex">
-          {navItems.map(({ to, label, Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              className={({ isActive }) =>
-                `flex-1 flex flex-col items-center justify-center py-3 gap-1 text-xs font-semibold
-                 transition-colors select-none
-                 ${isActive
-                   ? 'text-blue-700 border-t-2 border-blue-700 -mt-px'
-                   : 'text-gray-500 hover:text-gray-800 border-t-2 border-transparent'}`
-              }
-            >
-              <Icon size={24} strokeWidth={1.75} />
-              <span>{label}</span>
-            </NavLink>
-          ))}
-        </div>
-      </nav>
     </div>
   )
 }
