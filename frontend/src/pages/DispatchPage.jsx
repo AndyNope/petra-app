@@ -266,7 +266,8 @@ export default function DispatchPage() {
           <StatCard label="Pers. bef." value={stats.completed?.passengers ?? 0} />
         </div>
 
-        <section className="space-y-3">
+        <div className={`grid grid-cols-1 items-start gap-4 ${mapVisible ? '' : 'lg:grid-cols-2'}`}>
+        <section className="min-w-0 space-y-3">
           <h2 className="eyebrow px-1">Offene Aufträge ({open.length})</h2>
           {open.length === 0 && <div className="card p-6 text-center text-sm text-slate-400">Keine offenen Aufträge</div>}
           {open.map((trip) => {
@@ -338,11 +339,12 @@ export default function DispatchPage() {
           })}
         </section>
 
-        <section className="space-y-3">
+        <section className="min-w-0 space-y-3">
           <h2 className="eyebrow px-1">Aktive Taxis ({taxis.length})</h2>
           {taxis.length === 0 && <div className="card p-6 text-center text-sm text-slate-400">Keine aktiven Taxis angemeldet</div>}
           {taxis.map((taxi) => <TaxiCard key={taxi.id} taxi={taxi} />)}
         </section>
+        </div>
       </div>
       {historyOpen && <TripHistoryModal trips={recent} onClose={() => setHistoryOpen(false)} />}
     </div>
