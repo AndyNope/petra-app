@@ -158,6 +158,10 @@ Personalnummer und Name werden fuer die Zuordnung von Fahrten erfasst, aber aktu
 nicht gegen ein Verzeichnis oder einen Login-Dienst validiert. Auch die Rollenwahl
 ist keine Zugriffskontrolle; fuer produktive Dispo-Berechtigungen ist eine
 Authentifizierung/Autorisierung (z. B. Unternehmens-SSO) erforderlich.
+Auf Wunsch werden Personalnummer und Name lokal im Browser fuer das naechste
+Oeffnen vorausgefuellt. Die Angaben koennen auf der Profilseite geloescht werden;
+die laufende Sitzung bleibt davon unberuehrt. Auf gemeinsam genutzten Geraeten
+koennen andere Personen die gespeicherten Angaben sehen.
 
 ## Flughafenkarte
 
