@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { MAP_PROJECTION, STAND_COORDINATES } from '../data/airportMap.js'
-import { createRoadGraph, findRoadRoute, pointAlongRoute } from './roadRouting.js'
+import { createRoadGraph, findRoadRoute, pointAlongRoute, pointAlongRouteTime } from './roadRouting.js'
 
 test('follows connected road segments and interpolates along bends', () => {
   const graph = createRoadGraph({
@@ -48,5 +48,28 @@ test('routes a known airport stand pair using the generated road network', () =>
   const route = findRoadRoute(graph, point('T63'), point('G12'))
   assert.ok(route)
   assert.ok(route.points.length > 2)
-  assert.equal(findRoadRoute(graph, point('A11'), point('T63')), null)
+  assert.ok(findRoadRoute(graph, point('A11'), point('T63')))
+  for (const [from, to] of [['F72', 'E20'], ['E20', 'F72']]) {
+    const tunnelRoute = findRoadRoute(graph, point(from), point(to))
+    assert.ok(tunnelRoute)
+    assert.ok(tunnelRoute.speeds.includes(50))
+    assert.ok(tunnelRoute.speeds.includes(30))
+    assert.deepEqual(pointAlongRouteTime(tunnelRoute, 0), point(from))
+  }
+})
+
+test('integrates 30 and 50 km/h per road segment, with 30 km/h stand connectors', () => {
+  const graph = createRoadGraph({
+    nodes: [[0, 0], [100, 0], [100, 100]],
+    edges: [[0, 1, 0, 30], [1, 2, 0, 50]],
+  })
+  const route = findRoadRoute(graph, { x: 0, y: 10 }, { x: 110, y: 100 })
+  assert.deepEqual(route.speeds, [30, 30, 50, 30])
+  assert.deepEqual(pointAlongRouteTime(route, 0.6), { x: 0, y: 5 })
+  assert.deepEqual(pointAlongRouteTime(route, 13.2), { x: 100, y: 0 })
+  const halfway = pointAlongRouteTime(route, 16.8)
+  assert.ok(Math.abs(halfway.x - 100) < 0.000001)
+  assert.ok(Math.abs(halfway.y - 50) < 0.000001)
+  assert.deepEqual(pointAlongRouteTime(route, 1000), pointAlongRoute(route, route.distance * 0.95))
+  assert.equal(pointAlongRouteTime(route, -1), null)
 })

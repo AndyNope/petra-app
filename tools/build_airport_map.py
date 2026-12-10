@@ -728,13 +728,31 @@ def build(refresh: bool) -> None:
 
 def write_roads(highways: dict) -> None:
     allowed = {'service', 'unclassified', 'residential', 'tertiary', 'secondary', 'primary', 'living_street'}
+    tunnel_ids = {29187193, 29187195}
+    restricted = [
+        way for way in highways['elements']
+        if way['type'] == 'way' and way.get('tags', {}).get('highway') == 'service'
+        and way.get('tags', {}).get('access') == 'no'
+        and not any(way.get('tags', {}).get(key) == 'no' for key in ('motor_vehicle', 'motorcar'))
+        and way.get('tags', {}).get('area') != 'yes'
+    ]
+    apron_nodes = {node for way in restricted if way['id'] in tunnel_ids for node in way.get('nodes', [])}
+    apron_ways = set()
+    while True:
+        connected = [way for way in restricted if way['id'] not in apron_ways
+                     and apron_nodes.intersection(way.get('nodes', []))]
+        if not connected:
+            break
+        for way in connected:
+            apron_ways.add(way['id'])
+            apron_nodes.update(way.get('nodes', []))
     points: dict[int, tuple[float, float]] = {}
     edges = []
     for way in highways['elements']:
         tags = way.get('tags', {})
         nodes, geometry = way.get('nodes', []), way.get('geometry', [])
         if (way['type'] != 'way' or tags.get('highway') not in allowed or tags.get('area') == 'yes'
-                or tags.get('access') == 'no' or tags.get('motor_vehicle') == 'no'
+                or (tags.get('access') == 'no' and way['id'] not in apron_ways) or tags.get('motor_vehicle') == 'no'
                 or tags.get('motorcar') == 'no' or len(nodes) != len(geometry) or len(nodes) < 2):
             continue
         projected = geometry_points(geometry)
@@ -749,12 +767,13 @@ def write_roads(highways: dict) -> None:
         for a, b in zip(nodes, nodes[1:]):
             if a == b:
                 continue
-            edges.append((a, b, -1 if direction == '-1' else 1 if direction in {'yes', '1', 'true'} else 0))
+            edges.append((a, b, -1 if direction == '-1' else 1 if direction in {'yes', '1', 'true'} else 0,
+                          50 if way['id'] in tunnel_ids else 30))
 
     indexes = {node: i for i, node in enumerate(points)}
     data = {
         'nodes': [[round(x, 2), round(y, 2)] for x, y in points.values()],
-        'edges': [[indexes[a], indexes[b], direction] for a, b, direction in edges],
+        'edges': [[indexes[a], indexes[b], direction, speed] for a, b, direction, speed in edges],
     }
     ROADS_OUT.write_text(json.dumps(data, separators=(',', ':')) + '\n', encoding='utf-8')
 

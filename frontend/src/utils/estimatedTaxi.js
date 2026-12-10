@@ -1,10 +1,9 @@
 import roads from '../data/airportRoads.json'
 import { MAP_PROJECTION } from '../data/airportMap'
 import { resolveLocation, toMapPoint } from './geo'
-import { createRoadGraph, findRoadRoute, pointAlongRoute } from './roadRouting'
+import { createRoadGraph, findRoadRoute, pointAlongRouteTime } from './roadRouting'
 
 const graph = createRoadGraph(roads)
-const SPEED_METERS_PER_SECOND = 30 / 3.6
 
 export function estimatedTaxiRoute(trip, activeTrips) {
   if (activeTrips !== 1 || Number(trip.route_estimate_valid) !== 1 ||
@@ -22,7 +21,7 @@ export function estimatedTaxiRoute(trip, activeTrips) {
 
 export function estimatedTaxiPosition(route, elapsedSeconds) {
   if (!route || !Number.isFinite(elapsedSeconds) || elapsedSeconds < 0) return null
-  const point = pointAlongRoute(route, Math.min(elapsedSeconds * SPEED_METERS_PER_SECOND, route.distance * 0.95))
+  const point = pointAlongRouteTime(route, elapsedSeconds)
   return {
     latitude: MAP_PROJECTION.originLatitude + (MAP_PROJECTION.originY - point.y) / MAP_PROJECTION.metersPerDegreeLatitude,
     longitude: MAP_PROJECTION.originLongitude + (point.x - MAP_PROJECTION.originX) / MAP_PROJECTION.metersPerDegreeLongitude,

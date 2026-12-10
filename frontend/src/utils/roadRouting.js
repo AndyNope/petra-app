@@ -3,15 +3,15 @@ const MAX_SNAP_METERS = 100
 export function createRoadGraph(data) {
   const adjacency = data.nodes.map(() => [])
   const segments = []
-  for (const [a, b, direction] of data.edges) {
+  for (const [a, b, direction, speed = 30] of data.edges) {
     const start = data.nodes[a]
     const end = data.nodes[b]
     const length = Math.hypot(end[0] - start[0], end[1] - start[1])
     if (!length) continue
-    const segment = { a, b, direction, length, start, end }
+    const segment = { a, b, direction, length, start, end, speed }
     segments.push(segment)
-    if (direction !== -1) adjacency[a].push({ to: b, length })
-    if (direction !== 1) adjacency[b].push({ to: a, length })
+    if (direction !== -1) adjacency[a].push({ to: b, length, speed })
+    if (direction !== 1) adjacency[b].push({ to: a, length, speed })
   }
   return { nodes: data.nodes, adjacency, segments }
 }
@@ -38,6 +38,7 @@ export function findRoadRoute(graph, from, to) {
   if (!start || !end) return null
   const distances = new Float64Array(graph.nodes.length).fill(Infinity)
   const previous = new Int32Array(graph.nodes.length).fill(-1)
+  const previousSpeed = new Float64Array(graph.nodes.length).fill(start.segment.speed)
   const queue = []
   const push = (node, distance) => {
     queue.push({ node, distance })
@@ -100,20 +101,45 @@ export function findRoadRoute(graph, from, to) {
       if (next < distances[edge.to]) {
         distances[edge.to] = next
         previous[edge.to] = node
+        previousSpeed[edge.to] = edge.speed
         push(edge.to, next)
       }
     }
   }
   if (!best) return null
   const nodes = []
+  const speeds = []
   for (let node = best.node; node !== null && node !== -1; node = previous[node]) {
     nodes.push({ x: graph.nodes[node][0], y: graph.nodes[node][1] })
+    speeds.push(previousSpeed[node])
   }
   nodes.reverse()
+  speeds.reverse()
   return {
     points: [from, { x: start.x, y: start.y }, ...nodes, { x: end.x, y: end.y }, to],
     distance: start.distance + best.distance + end.distance,
+    speeds: [30, ...speeds, end.segment.speed, 30],
   }
+}
+
+export function pointAlongRouteTime(route, elapsedSeconds) {
+  if (!route || !Number.isFinite(elapsedSeconds) || elapsedSeconds < 0) return null
+  let remainingSeconds = elapsedSeconds
+  let distance = 0
+  for (let i = 1; i < route.points.length; i++) {
+    const a = route.points[i - 1]
+    const b = route.points[i]
+    const length = Math.hypot(b.x - a.x, b.y - a.y)
+    const speed = (route.speeds?.[i - 1] ?? 30) / 3.6
+    const seconds = length / speed
+    if (remainingSeconds <= seconds) {
+      distance += remainingSeconds * speed
+      break
+    }
+    distance += length
+    remainingSeconds -= seconds
+  }
+  return pointAlongRoute(route, Math.min(distance, route.distance * 0.95))
 }
 
 export function pointAlongRoute(route, distance) {

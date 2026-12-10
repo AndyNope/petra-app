@@ -237,6 +237,10 @@ verbundener OSM-Strassen. Start und Ziel muessen bekannte Standpositionen sein
 und hoechstens 100 m vom jeweiligen Strassenabschnitt liegen. Die Verbindung vom
 Stand zur naechsten erfassten Strasse und von dort zum Zielstand ist geschaetzt
 und kann ueber Bereiche ohne eingezeichnete Fahrstrasse fuehren. Die OSM-Daten sind
+fuer die interne Schaetzung um das mit dem Dock-E-Tunnel verbundene Service-Netz
+ergaenzt (in OSM fuer die Oeffentlichkeit mit `access=no` markiert). Nur die beiden
+Tunnelroehren zwischen Foxtrot und Echo werden mit 50 km/h berechnet, die Zufahrten,
+Kreisverkehre und Verbindungen zum Stand mit 30 km/h. Die Daten sind
 auf dem Vorfeld oft unvollstaendig; fehlt eine gerichtete Verbindung, bei mehreren
 aktiven Auftraegen oder veralteter Taxi-Verbindung wird nur der letzte Standplatz
 angezeigt. Eine Standortkorrektur oder GPS-Aktualisierung beendet die bisherige
