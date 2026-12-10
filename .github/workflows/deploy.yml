@@ -48,12 +48,11 @@ jobs:
           printf 'path=%s/\n' "${FTP_SERVER_DIR%/}" >> "$GITHUB_OUTPUT"
 
       - name: Deploy over FTPS
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.6
         with:
           server: ${{ secrets.FTP_SERVER }}
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
-          port: 21
           protocol: ftps
           security: strict
           local-dir: frontend/dist/
