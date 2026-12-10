@@ -110,7 +110,10 @@ export function findRoadRoute(graph, from, to) {
     nodes.push({ x: graph.nodes[node][0], y: graph.nodes[node][1] })
   }
   nodes.reverse()
-  return { points: [{ x: start.x, y: start.y }, ...nodes, { x: end.x, y: end.y }], distance: best.distance }
+  return {
+    points: [from, { x: start.x, y: start.y }, ...nodes, { x: end.x, y: end.y }, to],
+    distance: start.distance + best.distance + end.distance,
+  }
 }
 
 export function pointAlongRoute(route, distance) {

@@ -57,6 +57,9 @@ CREATE TABLE IF NOT EXISTS trips (
     requester_employee_number VARCHAR(32) NULL,
     requester_first_name VARCHAR(60) NULL,
     requester_last_name VARCHAR(60) NULL,
+    driver_employee_number VARCHAR(32) NULL,
+    driver_first_name VARCHAR(60) NULL,
+    driver_last_name VARCHAR(60) NULL,
     passengers      INT          NOT NULL DEFAULT 1,
     status          ENUM(
                         'pending',

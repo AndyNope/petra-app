@@ -45,8 +45,10 @@ function fetchTrip(PDO $pdo, int $tripId): array|false
                 tx.position AS taxi_position,
                 tx.position_detail AS taxi_position_detail,
                 tx.capacity AS taxi_capacity,
-                tx.driver_first_name,
-                tx.driver_last_name,
+                COALESCE(t.driver_first_name, CASE WHEN t.status IN ('accepted', 'arrived', 'in_progress')
+                         THEN tx.driver_first_name END) AS driver_first_name,
+                COALESCE(t.driver_last_name, CASE WHEN t.status IN ('accepted', 'arrived', 'in_progress')
+                         THEN tx.driver_last_name END) AS driver_last_name,
                 CASE WHEN t.status IN ('accepted', 'arrived', 'in_progress')
                           AND tx.gps_updated_at >= NOW() - INTERVAL 120 SECOND
                      THEN tx.latitude END AS taxi_latitude,
@@ -274,12 +276,14 @@ try {
         $updateStmt = $pdo->prepare(
             "UPDATE trips
              SET taxi_id = ?, status = 'accepted', accepted_at = NOW(), overflow_warning = ?,
-                 approach_start_zone = ?, approach_start_detail = ?, route_estimate_valid = ?
+                 approach_start_zone = ?, approach_start_detail = ?, route_estimate_valid = ?,
+                 driver_employee_number = ?, driver_first_name = ?, driver_last_name = ?
              WHERE id = ? AND status = 'pending'"
         );
         $canEstimate = !$hasActiveTrips && (int)$taxi['gps_fresh'] !== 1;
         $updateStmt->execute([
-            $taxiId, $overflow, $taxi['position'], $taxi['position_detail'], $canEstimate ? 1 : 0, $tripId,
+            $taxiId, $overflow, $taxi['position'], $taxi['position_detail'], $canEstimate ? 1 : 0,
+            $taxi['driver_employee_number'], $taxi['driver_first_name'], $taxi['driver_last_name'], $tripId,
         ]);
 
         if ($updateStmt->rowCount() === 0) {
@@ -364,7 +368,8 @@ try {
         $stmt = $pdo->prepare(
             "UPDATE trips
              SET status = 'pending', taxi_id = NULL, accepted_at = NULL, arrived_at = NULL, overflow_warning = 0,
-                 approach_start_zone = NULL, approach_start_detail = NULL, route_estimate_valid = 0
+                 approach_start_zone = NULL, approach_start_detail = NULL, route_estimate_valid = 0,
+                 driver_employee_number = NULL, driver_first_name = NULL, driver_last_name = NULL
              WHERE id = ? AND taxi_id = ? AND status IN ('accepted', 'arrived')"
         );
         $stmt->execute([$tripId, $taxiId]);
@@ -398,7 +403,12 @@ try {
         }
 
         $pdo->prepare(
-            "UPDATE trips SET status = 'completed', completed_at = NOW() WHERE id = ?"
+            "UPDATE trips t JOIN taxis tx ON tx.id = t.taxi_id
+             SET t.status = 'completed', t.completed_at = NOW(),
+                 t.driver_employee_number = COALESCE(t.driver_employee_number, tx.driver_employee_number),
+                 t.driver_first_name = COALESCE(t.driver_first_name, tx.driver_first_name),
+                 t.driver_last_name = COALESCE(t.driver_last_name, tx.driver_last_name)
+             WHERE t.id = ?"
         )->execute([$tripId]);
 
         // Standort aktualisieren und Belegung neu berechnen
@@ -419,8 +429,12 @@ try {
             errorResponse('Auftrag nicht gefunden.', 404);
         }
         $stmt = $pdo->prepare(
-            "UPDATE trips SET status = 'cancelled'
-             WHERE id = ? AND status IN ('pending', 'accepted', 'arrived', 'in_progress')"
+            "UPDATE trips t LEFT JOIN taxis tx ON tx.id = t.taxi_id
+             SET t.status = 'cancelled',
+                 t.driver_employee_number = COALESCE(t.driver_employee_number, tx.driver_employee_number),
+                 t.driver_first_name = COALESCE(t.driver_first_name, tx.driver_first_name),
+                 t.driver_last_name = COALESCE(t.driver_last_name, tx.driver_last_name)
+             WHERE t.id = ? AND t.status IN ('pending', 'accepted', 'arrived', 'in_progress')"
         );
         $stmt->execute([$tripId]);
         if ($stmt->rowCount() === 0) {

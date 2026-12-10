@@ -47,8 +47,8 @@ try {
                t.pickup_zone, t.pickup_detail, t.dropoff_zone, t.dropoff_detail,
                 t.passengers, t.status, t.overflow_warning,
                 t.requested_at, t.accepted_at, t.completed_at,
-               tx.radio_id AS taxi_radio_id, tx.vehicle_number AS taxi_vehicle_number, tx.driver_employee_number,
-               tx.driver_first_name, tx.driver_last_name
+               tx.radio_id AS taxi_radio_id, tx.vehicle_number AS taxi_vehicle_number,
+               t.driver_employee_number, t.driver_first_name, t.driver_last_name
          FROM trips t
          LEFT JOIN taxis tx ON tx.id = t.taxi_id
          ORDER BY t.requested_at DESC
@@ -65,8 +65,10 @@ try {
                 TIMESTAMPDIFF(SECOND, t.requested_at, NOW()) AS waiting_seconds,
                 TIMESTAMPDIFF(SECOND, t.accepted_at, NOW()) AS accepted_seconds,
                 TIMESTAMPDIFF(SECOND, t.started_at, NOW()) AS started_seconds,
-               tx.radio_id AS taxi_radio_id, tx.vehicle_number AS taxi_vehicle_number, tx.driver_employee_number,
-               tx.driver_first_name, tx.driver_last_name
+               tx.radio_id AS taxi_radio_id, tx.vehicle_number AS taxi_vehicle_number,
+               COALESCE(t.driver_employee_number, tx.driver_employee_number) AS driver_employee_number,
+               COALESCE(t.driver_first_name, tx.driver_first_name) AS driver_first_name,
+               COALESCE(t.driver_last_name, tx.driver_last_name) AS driver_last_name
          FROM trips t
          LEFT JOIN taxis tx ON tx.id = t.taxi_id
          WHERE t.status IN ('pending','accepted','arrived','in_progress')

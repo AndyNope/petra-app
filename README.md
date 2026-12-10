@@ -60,6 +60,10 @@ docker compose up --build
 
    Doppelte Nummern vor der Migration klären. Die Migration ändert zwei Tabellen und
    ist nicht wiederholbar; nach einem Fehler den tatsächlichen Tabellenstand prüfen.
+6. Vor dem Deploy der Fahrerzuordnung ein Backup erstellen und
+   `backend/migrations/2026-12-10_trip_driver_snapshot.sql` einmal ausführen.
+   Fahrer werden für aktive Aufträge übernommen; bei älteren abgeschlossenen
+   Fahrten ist der damalige Fahrer nicht mehr zuverlässig rekonstruierbar.
    Neue Installationen benötigen nur das aktuelle `docker/init.sql`.
 
 ### Backend
@@ -143,6 +147,8 @@ Platzkette: `E – F – H – I – A – B – C – D – T – G – P – W
 - Die Fahrzeugnummer ist die eindeutige Taxi-Kennung und bei der Anmeldung Pflicht.
   Eine Funknummer kann optional ergänzt werden. Bestehende aktive Anmeldungen ohne
   Fahrzeugnummer müssen diese ergänzen; zugewiesene Fahrten bleiben dabei erhalten.
+- Nach dem Abmelden kann eine andere Person dasselbe Fahrzeug anmelden. Der Fahrer
+  wird bei der Auftragsannahme festgehalten und für diese Fahrt nicht überschrieben.
 - Der Fahrer kann bewusst einen Auftrag annehmen, auch wenn die Kapazitaet ueberschritten ist.
 - Solche Auftraege werden mit `overflow_warning = 1` markiert und in der UI rot gekennzeichnet.
 
@@ -211,7 +217,9 @@ Standortfreigabe. Nach einem Reload wird ein aktiviertes GPS wieder aufgenommen.
 **Strassenschaetzung ohne GPS:** Dispo und Passagier sehen bei einem eindeutig
 zugewiesenen Auftrag eine markierte Positionsschaetzung mit 30 km/h entlang
 verbundener OSM-Strassen. Start und Ziel muessen bekannte Standpositionen sein
-und hoechstens 100 m vom jeweiligen Strassenabschnitt liegen. Die OSM-Daten sind
+und hoechstens 100 m vom jeweiligen Strassenabschnitt liegen. Die Verbindung vom
+Stand zur naechsten erfassten Strasse und von dort zum Zielstand ist geschaetzt
+und kann ueber Bereiche ohne eingezeichnete Fahrstrasse fuehren. Die OSM-Daten sind
 auf dem Vorfeld oft unvollstaendig; fehlt eine gerichtete Verbindung, bei mehreren
 aktiven Auftraegen oder veralteter Taxi-Verbindung wird nur der letzte Standplatz
 angezeigt. Eine Standortkorrektur oder GPS-Aktualisierung beendet die bisherige

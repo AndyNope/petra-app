@@ -26,6 +26,16 @@ test('respects one-way streets and does not invent disconnected routes', () => {
   assert.equal(findRoadRoute(graph, { x: 10, y: 0 }, { x: 90, y: 0 }).distance, 80)
 })
 
+test('moves from the stand to the road and back to the destination stand', () => {
+  const graph = createRoadGraph({ nodes: [[0, 0], [100, 0]], edges: [[0, 1, 0]] })
+  const route = findRoadRoute(graph, { x: 10, y: 20 }, { x: 90, y: 10 })
+  assert.equal(route.distance, 110)
+  assert.deepEqual(pointAlongRoute(route, 0), { x: 10, y: 20 })
+  assert.deepEqual(pointAlongRoute(route, 10), { x: 10, y: 10 })
+  assert.deepEqual(pointAlongRoute(route, 60), { x: 50, y: 0 })
+  assert.deepEqual(pointAlongRoute(route, 105), { x: 90, y: 5 })
+})
+
 test('routes a known airport stand pair using the generated road network', () => {
   const graph = createRoadGraph(JSON.parse(readFileSync(new URL('../data/airportRoads.json', import.meta.url))))
   const point = (stand) => {

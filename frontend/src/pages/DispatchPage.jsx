@@ -10,6 +10,7 @@ import { useClock } from '../hooks/useClock'
 import { ZONE_LABELS, formatTime, placeName } from '../utils/constants'
 import { resolveLocation } from '../utils/geo'
 import { estimatedTaxiPosition, estimatedTaxiRoute } from '../utils/estimatedTaxi'
+import { dispatchTripTone } from '../utils/dispatchTripTone'
 
 const STALE_AFTER_SECONDS = 120
 
@@ -199,8 +200,11 @@ export default function DispatchPage() {
             const isNew = newIds.has(String(trip.id))
             const pendingNumber = pendingTrips.indexOf(trip) + 1
             const driver = fullName(trip.driver_first_name, trip.driver_last_name)
+            const age = updatedAt ? Math.max(0, (now - updatedAt.getTime()) / 1000) : 0
+            const waitingSeconds = trip.waiting_seconds == null ? NaN : Number(trip.waiting_seconds) + age
+            const tone = dispatchTripTone(trip.status, waitingSeconds)
             return (
-              <article key={trip.id} className={`card space-y-2.5 p-4 ${isNew ? 'animate-new-order ring-2 ring-amber-400' : ''}`}>
+              <article key={trip.id} className={`card space-y-2.5 p-4 ${tone === 'onboard' ? 'border-emerald-200 bg-emerald-50' : tone === 'waiting' ? 'border-red-200 bg-red-50' : ''} ${isNew ? 'animate-new-order ring-2 ring-amber-400' : ''}`}>
                 <div className="flex items-start gap-3">
                   <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-extrabold ${pendingNumber ? 'bg-amber-300 text-stone-900' : 'bg-slate-950 text-white'}`}>
                     {pendingNumber || <Car size={15} />}
@@ -225,9 +229,9 @@ export default function DispatchPage() {
                   <span className="flex items-center gap-1.5"><Users size={14} /> {trip.passengers}</span>
                   <span className="flex items-center gap-1.5">
                     <Clock size={14} /> {formatTime(trip.requested_at)}
-                    {trip.status === 'pending' && Number(trip.waiting_seconds) >= 60 && (
-                      <span className={Number(trip.waiting_seconds) >= 600 ? 'font-bold text-red-600' : ''}>
-                        · wartet {Math.floor(Number(trip.waiting_seconds) / 60)} Min.
+                    {['pending', 'accepted', 'arrived'].includes(trip.status) && waitingSeconds >= 60 && (
+                      <span className={tone === 'waiting' ? 'font-bold text-red-700' : ''}>
+                        · wartet {Math.floor(waitingSeconds / 60)} Min.
                       </span>
                     )}
                   </span>
@@ -284,7 +288,7 @@ export default function DispatchPage() {
                     </div>
                     <div className="truncate text-xs text-slate-500">
                       {fullName(trip.requester_first_name, trip.requester_last_name) || 'Unbekannt'}
-                      {trip.taxi_vehicle_number && ` · Fahrzeug ${trip.taxi_vehicle_number}${driver ? ` (${driver})` : ''}`}{trip.taxi_radio_id && ` · Funk ${trip.taxi_radio_id}`}
+                      {trip.taxi_vehicle_number && ` · Fahrzeug ${trip.taxi_vehicle_number} (${driver || 'Fahrer unbekannt'})`}{trip.taxi_radio_id && ` · Funk ${trip.taxi_radio_id}`}
                     </div>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
