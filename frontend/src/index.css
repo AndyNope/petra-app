@@ -192,6 +192,10 @@
 .map-taxi { fill: #10b981; stroke: #fff; stroke-width: 3; }
 .map-taxi-busy { fill: #f59e0b; }
 .map-taxi-own { fill: #0f172a; }
+.map-taxi-free { fill: #3b82f6; }
+.map-taxi-assigned { fill: #f59e0b; }
+.map-taxi-onboard { fill: #10b981; }
+.map-taxi-waiting { fill: #ef4444; }
 .map-taxi-approx { stroke-dasharray: 5 3; fill-opacity: 0.82; }
 .map-taxi-icon { color: #fff; }
 

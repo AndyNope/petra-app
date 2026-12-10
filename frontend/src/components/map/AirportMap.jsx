@@ -445,6 +445,10 @@ export default function AirportMap({
                     'map-taxi',
                     taxi.own ? 'map-taxi-own' : '',
                     taxi.busy ? 'map-taxi-busy' : '',
+                    taxi.dispatchTone === 'free' ? 'map-taxi-free' : '',
+                    taxi.dispatchTone === 'assigned' ? 'map-taxi-assigned' : '',
+                    taxi.dispatchTone === 'onboard' ? 'map-taxi-onboard' : '',
+                    taxi.dispatchTone === 'waiting' ? 'map-taxi-waiting' : '',
                     taxi.approximate ? 'map-taxi-approx' : '',
                   ].join(' ')}
                   r={16}

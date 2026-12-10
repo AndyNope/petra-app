@@ -10,9 +10,15 @@ import { useClock } from '../hooks/useClock'
 import { ZONE_LABELS, formatTime, placeName } from '../utils/constants'
 import { resolveLocation } from '../utils/geo'
 import { estimatedTaxiPosition, estimatedTaxiRoute } from '../utils/estimatedTaxi'
-import { dispatchTripTone } from '../utils/dispatchTripTone'
+import { dispatchTaxiTone, dispatchTripTone } from '../utils/dispatchTripTone'
 
 const STALE_AFTER_SECONDS = 120
+const TAXI_STATUS_LABELS = {
+  free: 'frei',
+  assigned: 'Abholung',
+  onboard: 'Passagiere im Taxi',
+  waiting: 'Wartezeit >5 Min.',
+}
 
 function StatCard({ label, value, tone = 'text-slate-950' }) {
   return (
@@ -207,6 +213,7 @@ export default function DispatchPage() {
     const hasGps = taxi.latitude != null && Number(taxi.gps_fresh) === 1
     const estimate = estimatedRoutes.get(taxi.id)
     const age = updatedAt ? Math.max(0, (now - updatedAt.getTime()) / 1000) : 0
+    const dispatchTone = dispatchTaxiTone(open.filter((trip) => Number(trip.taxi_id) === Number(taxi.id)), age)
     const seconds = estimate?.trip.status === 'accepted' ? estimate.trip.accepted_seconds : estimate?.trip.started_seconds
     const estimated = estimate && seconds != null && Number(taxi.seconds_since_seen) + age <= STALE_AFTER_SECONDS
       ? estimatedTaxiPosition(estimate.route, Number(seconds) + age) : null
@@ -218,7 +225,8 @@ export default function DispatchPage() {
       approximate: !hasGps,
       accuracy: hasGps ? Number(taxi.gps_accuracy) : 0,
       busy: taxi.occupied > 0,
-      label: `${taxi.vehicle_number || 'Taxi'}${estimated ? ' · geschätzt' : ''}`,
+      dispatchTone,
+      label: `${taxi.vehicle_number || 'Taxi'} · ${TAXI_STATUS_LABELS[dispatchTone]}${estimated ? ' · geschätzt' : ''}`,
       route: estimated ? estimate.route : null,
     }
   })
@@ -239,8 +247,10 @@ export default function DispatchPage() {
 
   const legend = (
     <div aria-label="Kartenlegende" className="flex flex-wrap gap-1.5 text-[11px] font-bold">
-      <span className="rounded-full bg-white/95 px-2.5 py-1 shadow"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-emerald-500" />frei</span>
-      <span className="rounded-full bg-white/95 px-2.5 py-1 shadow"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-amber-500" />besetzt</span>
+      <span className="rounded-full bg-white/95 px-2.5 py-1 shadow"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-blue-500" />frei</span>
+      <span className="rounded-full bg-white/95 px-2.5 py-1 shadow"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-amber-500" />Abholung</span>
+      <span className="rounded-full bg-white/95 px-2.5 py-1 shadow"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-emerald-500" />Passagiere im Taxi</span>
+      <span className="rounded-full bg-white/95 px-2.5 py-1 shadow"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-red-500" />Wartezeit &gt;5 Min.</span>
       <span className="rounded-full bg-white/95 px-2.5 py-1 shadow"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-amber-300" />Auftrag</span>
       <span className="rounded-full bg-white/95 px-2.5 py-1 shadow">gestrichelt = geschätzt, kein GPS</span>
     </div>

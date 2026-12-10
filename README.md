@@ -134,6 +134,9 @@ Umgebungsdateien werden vom FTP-Sync ausgeschlossen.
 Die Karte laesst sich ein- und ausblenden; die letzten Fahrten stehen in einem
 scrollbaren Dialog. „Nur Karte anzeigen“ nutzt die gesamte Browserflaeche und
 zeigt die Kennzahlen oben rechts. „Dispo einblenden“ oder Escape beendet diese Ansicht.
+Taxi-Marker sind blau bei freien Fahrzeugen, gelb bei der Abholung, gruen bei
+Passagieren im Taxi und rot bei einem zugewiesenen Auftrag mit ueber fuenf Minuten
+Wartezeit vor dem Einsteigen. Bei mehreren Auftraegen hat Rot Vorrang vor Gruen.
 Die Statistik zaehlt Auftraege mit Bestelldatum am heutigen
 Datenbanktag. Offene Auftraege und die Fahrtenhistorie bleiben ueber Mitternacht
 erhalten. Taxis werden nicht automatisch abgemeldet; nach zwei Minuten ohne
