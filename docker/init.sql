@@ -7,6 +7,7 @@ SET time_zone = '+01:00';
 CREATE TABLE IF NOT EXISTS taxis (
     id          INT AUTO_INCREMENT PRIMARY KEY,
     radio_id    VARCHAR(20) NOT NULL UNIQUE COMMENT 'Funknummer des Fahrers',
+    vehicle_number VARCHAR(20) NULL COMMENT 'Optionale Fahrzeugnummer',
     driver_employee_number VARCHAR(32) NULL,
     driver_first_name VARCHAR(60) NULL,
     driver_last_name VARCHAR(60) NULL,

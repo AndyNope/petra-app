@@ -39,6 +39,7 @@ function TaxiCard({ taxi }) {
         <div className="min-w-0 flex-1">
           <div className="truncate font-extrabold leading-tight">{fullName(taxi.driver_first_name, taxi.driver_last_name) || 'Unbekannt'}</div>
           <div className="text-xs text-slate-500">Taxi {taxi.radio_id} · Pers.-Nr. {taxi.driver_employee_number || '—'}</div>
+          {taxi.vehicle_number && <div className="text-xs text-slate-500">Fahrzeug {taxi.vehicle_number}</div>}
         </div>
         <div className="text-right">
           <div className="text-lg font-extrabold tabular-nums leading-none">

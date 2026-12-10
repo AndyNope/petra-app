@@ -367,6 +367,7 @@ export default function EmployeePage() {
                   <div className="truncate text-sm text-slate-300">
                     {driverName || 'Fahrer:in'}
                     {trip.taxi_capacity ? ` · ${trip.taxi_capacity} Plätze` : ''}
+                    {trip.taxi_vehicle_number ? ` · Fahrzeug ${trip.taxi_vehicle_number}` : ''}
                   </div>
                 </div>
               </div>

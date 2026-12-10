@@ -48,7 +48,7 @@ try {
     if ($method === 'GET' && $taxiId === null) {
         // Alle aktiven Taxis
         $stmt = $pdo->query(
-            "SELECT id, radio_id, driver_employee_number, driver_first_name, driver_last_name,
+            "SELECT id, radio_id, vehicle_number, driver_employee_number, driver_first_name, driver_last_name,
                     position, position_detail, latitude, longitude, gps_accuracy, gps_updated_at,
                     capacity, occupied, last_seen
              FROM taxis WHERE active = 1 ORDER BY radio_id"
@@ -68,6 +68,15 @@ try {
         ]);
 
         $radioId = trim((string)$body['radio_id']);
+        $hasVehicleNumber = array_key_exists('vehicle_number', $body);
+        $vehicleNumber = $body['vehicle_number'] ?? null;
+        if ($vehicleNumber !== null && !is_string($vehicleNumber)) {
+            errorResponse('Fahrzeugnummer muss Text sein.');
+        }
+        $vehicleNumber = $vehicleNumber === null ? null : trim($vehicleNumber);
+        if ($vehicleNumber === '') {
+            $vehicleNumber = null;
+        }
         $position = strtoupper(trim((string)$body['position']));
         $positionDetail = strtoupper(trim((string)($body['position_detail'] ?? ''))) ?: null;
         $employeeNumber = trim((string)$body['driver_employee_number']);
@@ -83,6 +92,9 @@ try {
         }
         if ($radioId === '' || strlen($radioId) > 20) {
             errorResponse('Funknummer muss zwischen 1 und 20 Zeichen lang sein.');
+        }
+        if ($vehicleNumber !== null && strlen($vehicleNumber) > 20) {
+            errorResponse('Fahrzeugnummer darf maximal 20 Zeichen lang sein.');
         }
         if ($employeeNumber === '' || strlen($employeeNumber) > 32) {
             errorResponse('Personalnummer muss zwischen 1 und 32 Zeichen lang sein.');
@@ -104,11 +116,12 @@ try {
         // Bereits vorhandenes Taxi reaktivieren oder neu anlegen
         $stmt = $pdo->prepare(
             "INSERT INTO taxis (
-                radio_id, driver_employee_number, driver_first_name, driver_last_name,
+                radio_id, vehicle_number, driver_employee_number, driver_first_name, driver_last_name,
                 position, position_detail, capacity, active
              )
-             VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
              ON DUPLICATE KEY UPDATE
+                vehicle_number = IF(?, VALUES(vehicle_number), vehicle_number),
                 driver_employee_number = VALUES(driver_employee_number),
                 driver_first_name = VALUES(driver_first_name),
                 driver_last_name = VALUES(driver_last_name),
@@ -122,7 +135,7 @@ try {
                 active = 1,
                 last_seen = NOW()"
         );
-        $stmt->execute([$radioId, $employeeNumber, $firstName, $lastName, $position, $positionDetail, $capacity]);
+        $stmt->execute([$radioId, $vehicleNumber, $employeeNumber, $firstName, $lastName, $position, $positionDetail, $capacity, (int)$hasVehicleNumber]);
 
         $id = $pdo->lastInsertId();
         if (!$id) {
@@ -132,7 +145,7 @@ try {
         }
 
         $taxiStmt = $pdo->prepare(
-            "SELECT id, radio_id, driver_employee_number, driver_first_name, driver_last_name,
+            "SELECT id, radio_id, vehicle_number, driver_employee_number, driver_first_name, driver_last_name,
                     position, position_detail, latitude, longitude, gps_accuracy, gps_updated_at,
                     capacity, occupied
              FROM taxis WHERE id = ?"

@@ -35,6 +35,7 @@ function fetchTrip(PDO $pdo, int $tripId): array|false
     $stmt = $pdo->prepare(
         "SELECT t.*,
                 tx.radio_id AS taxi_radio_id,
+                tx.vehicle_number AS taxi_vehicle_number,
                 tx.position AS taxi_position,
                 tx.position_detail AS taxi_position_detail,
                 tx.capacity AS taxi_capacity,

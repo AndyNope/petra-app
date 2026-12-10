@@ -48,6 +48,8 @@ docker compose up --build
 2. Das Schema aus `docker/init.sql` importieren (phpMyAdmin oder CLI).
 3. Für eine bereits bestehende Installation vor dem Deploy einmal
    `backend/migrations/2026-12-09_identity_capacity_trip-status.sql` ausführen.
+4. Für bestehende Installationen vor dem Deploy zusätzlich einmal
+   `backend/migrations/2026-12-10_vehicle_number.sql` ausführen.
 
 ### Backend
 
@@ -127,6 +129,7 @@ Platzkette: `E – F – H – I – A – B – C – D – T – G – P – W
 ## Kapazitaetswarnung
 
 - Sitzplatzkapazitaet je Taxi (1–16; konfigurierbar bei der Anmeldung).
+- Eine optionale Fahrzeugnummer kann getrennt von der Funknummer erfasst werden.
 - Der Fahrer kann bewusst einen Auftrag annehmen, auch wenn die Kapazitaet ueberschritten ist.
 - Solche Auftraege werden mit `overflow_warning = 1` markiert und in der UI rot gekennzeichnet.
 

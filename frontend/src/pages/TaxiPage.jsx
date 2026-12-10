@@ -39,6 +39,7 @@ function waitingLabel(seconds) {
 function LoginForm({ profile, onLogin, standPositions, gpsKey, setupKey, notice }) {
   const [setup] = useState(() => readSetup(setupKey))
   const [radioId, setRadioId] = useState(setup.radioId ?? '')
+  const [vehicleNumber, setVehicleNumber] = useState(setup.vehicleNumber ?? '')
   const [capacity, setCapacity] = useState(setup.capacity ?? 8)
   const [zone, setZone] = useState('')
   const [standId, setStandId] = useState('')
@@ -97,6 +98,7 @@ function LoginForm({ profile, onLogin, standPositions, gpsKey, setupKey, notice 
     try {
       const taxi = await registerTaxi({
         radio_id: radioId.trim(),
+        vehicle_number: vehicleNumber.trim() || null,
         position: zone,
         position_detail: standId || undefined,
         capacity,
@@ -104,7 +106,7 @@ function LoginForm({ profile, onLogin, standPositions, gpsKey, setupKey, notice 
         driver_first_name: profile.firstName,
         driver_last_name: profile.lastName,
       })
-      localStorage.setItem(setupKey, JSON.stringify({ radioId: radioId.trim(), capacity }))
+      localStorage.setItem(setupKey, JSON.stringify({ radioId: radioId.trim(), vehicleNumber: vehicleNumber.trim(), capacity }))
       if (gpsPoint) sessionStorage.setItem(gpsKey, 'on')
       else sessionStorage.removeItem(gpsKey)
       onLogin(taxi)
@@ -170,6 +172,19 @@ function LoginForm({ profile, onLogin, standPositions, gpsKey, setupKey, notice 
                 </button>
               </div>
             </div>
+          </div>
+
+          <div>
+            <label htmlFor="vehicle-number" className="label">Fahrzeugnummer (optional)</label>
+            <input
+              id="vehicle-number"
+              type="text"
+              className="input"
+              value={vehicleNumber}
+              onChange={(event) => setVehicleNumber(event.target.value)}
+              maxLength={20}
+              autoCapitalize="characters"
+            />
           </div>
 
           <div className="space-y-3">
@@ -346,7 +361,7 @@ export default function TaxiPage() {
         if (!active) return
         const current = taxis.find((entry) => Number(entry.id) === Number(taxiId))
         if (current) {
-          setTaxi((saved) => saved && ({ ...saved, capacity: current.capacity, radio_id: current.radio_id }))
+          setTaxi((saved) => saved && ({ ...saved, capacity: current.capacity, radio_id: current.radio_id, vehicle_number: current.vehicle_number }))
         } else {
           sessionStorage.removeItem(gpsKey)
           setTaxi(null)
@@ -547,6 +562,7 @@ export default function TaxiPage() {
               <p className="eyebrow">Taxi {taxi.radio_id}</p>
               <h2 className="truncate text-xl font-extrabold tracking-tight">{taxi.driver_first_name} {taxi.driver_last_name}</h2>
               <p className="text-sm text-slate-500">Pers.-Nr. {taxi.driver_employee_number}</p>
+              {taxi.vehicle_number && <p className="text-sm text-slate-500">Fahrzeug {taxi.vehicle_number}</p>}
             </div>
             <div className="text-right">
               <div className="text-3xl font-extrabold tabular-nums leading-none">

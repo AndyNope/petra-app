@@ -16,7 +16,7 @@ try {
 
     // Taxi-Uebersicht
     $taxis = $pdo->query(
-        "SELECT id, radio_id, driver_employee_number, driver_first_name, driver_last_name,
+        "SELECT id, radio_id, vehicle_number, driver_employee_number, driver_first_name, driver_last_name,
                 position, position_detail, latitude, longitude, gps_accuracy, gps_updated_at,
                 (gps_updated_at >= NOW() - INTERVAL 120 SECOND) AS gps_fresh,
                 capacity, occupied, last_seen,
