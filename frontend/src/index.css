@@ -164,8 +164,9 @@
 }
 
 .map-marker-moving { transition: transform 1.4s linear; }
-.airport-map [role="button"] { cursor: pointer; }
-.airport-map [role="button"]:focus-visible { outline: 2px solid #2563eb; }
+.airport-map svg [role="button"] { cursor: pointer; outline: none; }
+.airport-map svg [role="button"]:focus-visible .map-taxi,
+.airport-map svg [role="button"]:focus-visible .map-order { stroke: #2563eb; stroke-width: 4; }
 .map-chip rect { fill: #fff; stroke: rgba(15, 23, 42, 0.14); stroke-width: 1; }
 .map-chip text,
 .map-order-text,
