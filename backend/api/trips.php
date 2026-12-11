@@ -416,6 +416,7 @@ try {
         if ($newZone && in_array($newZone, validZones(), true)) {
             $pdo->prepare("UPDATE taxis SET position = ?, position_detail = ? WHERE id = ?")
                 ->execute([$newZone, $newDetail, $taxiId]);
+            markArrivedAtReportedStand($pdo, $taxiId);
         }
 
         $currentLoad = refreshTaxiLoad($pdo, $taxiId);

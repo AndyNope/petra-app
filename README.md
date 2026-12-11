@@ -242,8 +242,9 @@ Standortfreigabe. Nach einem Reload wird ein aktiviertes GPS wieder aufgenommen.
   den gespeicherten Standplatz.
 - Ohne frischen GPS-Fix wird ein angenommener Auftrag automatisch als „Taxi ist
   vor Ort“ markiert, wenn der eingetragene exakte Stand dem Abholstand entspricht.
-  Das gilt bei der Annahme und beim Aktualisieren des Standorts. Nur dieselbe Zone
-  oder eine geschaetzte Kartenposition genuegt nicht. Das Einsteigen bleibt manuell.
+  Das gilt bei der Annahme, beim Aktualisieren des Standorts und nach dem Abschliessen
+  einer Fahrt am Abholstand eines Folgeauftrags. Nur dieselbe Zone oder eine
+  geschaetzte Kartenposition genuegt nicht. Das Einsteigen bleibt manuell.
 
 **Strassenschaetzung ohne GPS:** Dispo und Passagier sehen bei einem eindeutig
 zugewiesenen Auftrag eine markierte Positionsschaetzung mit 30 km/h entlang
