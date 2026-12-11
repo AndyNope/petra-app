@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Car, LocateFixed, Maximize, Minus, Plus } from 'lucide-react'
+import { Car, LocateFixed, Maximize, Minus, Plus, UserRound } from 'lucide-react'
 import { ZONES, ZONE_LABELS } from '../../utils/constants'
 import { MAP_HEIGHT, MAP_STANDS, MAP_WIDTH, ZONE_CENTERS, toMapPoint } from '../../utils/geo'
 
@@ -430,11 +430,14 @@ export default function AirportMap({
             const point = mapPoint(order)
             return point && (
               <Marker key={`order-${order.id}`} point={point} scale={scale}
+                className={order.showCaption === false ? 'map-order-caption-hover' : ''}
                 onActivate={onSelectOrder ? () => onSelectOrder(order.id) : undefined}
                 accessibleLabel={`Auftrag ${order.id}: ${order.caption || order.label}`}>
                 {order.isNew && <circle className="map-pulse map-pulse-amber" r={13} />}
                 <circle className={`map-order ${order.own ? 'map-order-own' : ''} ${order.dispatchTone === 'waiting' ? 'map-order-waiting' : order.dispatchTone === 'onboard' ? 'map-order-onboard' : ''}`} r={13} />
-                <text className="map-order-text" y={4.5}>{order.label}</text>
+                {order.personMarker
+                  ? <UserRound x={-8} y={-8} width={16} height={16} className="map-order-icon" />
+                  : <text className="map-order-text" y={4.5}>{order.label}</text>}
                 {order.caption && <Chip text={order.caption} y={27} />}
               </Marker>
             )

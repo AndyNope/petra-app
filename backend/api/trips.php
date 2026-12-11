@@ -300,6 +300,7 @@ try {
         // Belegte Plaetze im Taxi aktualisieren
         $pdo->prepare("UPDATE taxis SET occupied = ? WHERE id = ?")->execute([$newLoad, $taxiId]);
 
+        markArrivedAtReportedStand($pdo, $taxiId);
         $pdo->commit();
         jsonResponse(fetchTrip($pdo, $tripId));
     }

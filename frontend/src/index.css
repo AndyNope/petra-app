@@ -219,6 +219,10 @@
 .map-order-onboard { fill: #10b981; }
 .map-order-text { font-size: 12px; font-weight: 800; fill: #1c1917; }
 .map-order-own + .map-order-text { fill: #fff; }
+.map-order-icon { color: #1c1917; pointer-events: none; }
+.map-order-caption-hover .map-chip { visibility: hidden; pointer-events: none; }
+.map-order-caption-hover:hover .map-chip,
+.map-order-caption-hover:focus .map-chip { visibility: visible; }
 
 .map-zone circle { fill: #0f172a; stroke: #fff; stroke-width: 2.5; }
 .map-zone text { font-size: 13px; font-weight: 800; fill: #fff; }

@@ -50,3 +50,17 @@ function requireFields(array $body, array $fields): void
         }
     }
 }
+
+function markArrivedAtReportedStand(PDO $pdo, int $taxiId): void
+{
+    $stmt = $pdo->prepare(
+        "UPDATE trips t JOIN taxis tx ON tx.id = t.taxi_id
+         SET t.status = 'arrived', t.arrived_at = NOW(), t.route_estimate_valid = 0
+         WHERE tx.id = ? AND tx.active = 1 AND t.status = 'accepted'
+           AND tx.position = t.pickup_zone
+           AND tx.position_detail IS NOT NULL AND tx.position_detail <> ''
+           AND tx.position_detail = t.pickup_detail
+           AND (tx.gps_updated_at IS NULL OR tx.gps_updated_at < NOW() - INTERVAL 120 SECOND)"
+    );
+    $stmt->execute([$taxiId]);
+}

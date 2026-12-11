@@ -139,8 +139,10 @@ Passagieren im Taxi und rot bei einem zugewiesenen Auftrag mit ueber fuenf Minut
 Wartezeit vor dem Einsteigen. Bei mehreren Auftraegen hat Rot Vorrang vor Gruen.
 Taxi-Marker oeffnen die bestaetigt eingestiegenen Gruppen und noch abzuholende
 Bestellungen. Die Namen sind die bestellenden Personen, nicht alle Gruppenmitglieder.
-Auftragspunkte zeigen die bestellende Person und Anzahl Personen; Rot/Gruen folgt
-denselben Regeln wie die Auftragsfelder. Ein Klick zeigt Personalnummer und Fahrtdetails.
+Auftragspunkte zeigen ein Personensymbol; die bestellende Person und Anzahl Personen
+erscheinen bei Hover oder Tastaturfokus. „Namen auf Karte anzeigen“ blendet diese
+dauerhaft ein, auch im Karten-Vollbild. Rot/Gruen folgt denselben Regeln wie die
+Auftragsfelder. Ein Klick zeigt Personalnummer und Fahrtdetails.
 Die Statistik zaehlt Auftraege mit Bestelldatum am heutigen
 Datenbanktag. Offene Auftraege und die Fahrtenhistorie bleiben ueber Mitternacht
 erhalten. Taxis werden nicht automatisch abgemeldet; nach zwei Minuten ohne
@@ -238,6 +240,10 @@ Standortfreigabe. Nach einem Reload wird ein aktiviertes GPS wieder aufgenommen.
   25 m Genauigkeitsradius innerhalb von 25 m um einen bekannten Abholstand liegen.
   Die manuelle Ankunftsbestaetigung bleibt moeglich und aktualisiert ebenfalls
   den gespeicherten Standplatz.
+- Ohne frischen GPS-Fix wird ein angenommener Auftrag automatisch als „Taxi ist
+  vor Ort“ markiert, wenn der eingetragene exakte Stand dem Abholstand entspricht.
+  Das gilt bei der Annahme und beim Aktualisieren des Standorts. Nur dieselbe Zone
+  oder eine geschaetzte Kartenposition genuegt nicht. Das Einsteigen bleibt manuell.
 
 **Strassenschaetzung ohne GPS:** Dispo und Passagier sehen bei einem eindeutig
 zugewiesenen Auftrag eine markierte Positionsschaetzung mit 30 km/h entlang

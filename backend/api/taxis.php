@@ -291,6 +291,7 @@ try {
             "UPDATE trips SET route_estimate_valid = 0
              WHERE taxi_id = ? AND status IN ('accepted', 'arrived', 'in_progress')"
         )->execute([$taxiId]);
+        markArrivedAtReportedStand($pdo, $taxiId);
 
         $stand = null;
         if ($learnStand) {

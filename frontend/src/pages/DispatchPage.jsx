@@ -208,6 +208,7 @@ export default function DispatchPage() {
   const [mapOnly, setMapOnly] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [selected, setSelected] = useState(null)
+  const [showOrderNames, setShowOrderNames] = useState(false)
   const { soundEnabled, soundError, toggleSound, newIds, track } = useOrderAlert()
   const now = useClock(!!data)
 
@@ -293,6 +294,8 @@ export default function DispatchPage() {
   const mapOrders = open.map((trip) => ({
     id: trip.id,
     ...place(trip.pickup_zone, trip.pickup_detail),
+    personMarker: true,
+    showCaption: showOrderNames,
     label: trip.status === 'pending' ? String(pendingTrips.indexOf(trip) + 1) : `#${trip.id}`,
     caption: `${fullName(trip.requester_first_name, trip.requester_last_name) || trip.requester_employee_number || 'Unbekannt'} (${trip.passengers} Pers.)`,
     dispatchTone: dispatchTripTone(trip.status, trip.waiting_seconds == null ? NaN :
@@ -301,6 +304,12 @@ export default function DispatchPage() {
   }))
   const selectedTaxi = selected?.type === 'taxi' && taxis.find((taxi) => Number(taxi.id) === Number(selected.id))
   const selectedTrip = selected?.type === 'order' && open.find((trip) => Number(trip.id) === Number(selected.id))
+  const nameFilter = (
+    <label className="flex w-fit cursor-pointer items-center gap-2 rounded-xl bg-white/95 px-3 py-2 text-xs font-bold shadow">
+      <input type="checkbox" checked={showOrderNames} onChange={(event) => setShowOrderNames(event.target.checked)} />
+      Namen auf Karte anzeigen
+    </label>
+  )
   const statistics = (
     <div className="grid grid-cols-4 gap-2" aria-label="Fahrtenstatistik">
       <StatCard label="Offen" value={count('pending')} tone={count('pending') > 0 ? 'text-amber-600' : 'text-slate-950'} />
@@ -339,6 +348,7 @@ export default function DispatchPage() {
             </div>
             <div className="absolute bottom-8 left-3 right-3 space-y-2">
               <ErrorMessage message={error || soundError} />
+              {nameFilter}
               {legend}
             </div>
           </>
@@ -378,6 +388,7 @@ export default function DispatchPage() {
           <button type="button" className="btn-secondary col-span-2 text-sm" onClick={() => { setMapVisible(true); setMapOnly(true) }}>
             <MapIcon size={16} /> Nur Karte anzeigen
           </button>
+          <div className="col-span-2">{nameFilter}</div>
         </div>
 
         {!mapOnly && statistics}
