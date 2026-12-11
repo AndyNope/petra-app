@@ -354,39 +354,35 @@ export default function TaxiPage() {
     return () => { active = false }
   }, [])
 
-  // Nach einem Reload prüfen, ob die gespeicherte Anmeldung noch gilt
   const taxiId = taxi?.id
-  useEffect(() => {
-    if (!taxiId) return undefined
-    let active = true
-    getTaxis()
-      .then((taxis) => {
-        if (!active) return
-        const current = taxis.find((entry) => Number(entry.id) === Number(taxiId))
-        if (current) {
-          setTaxi((saved) => saved && ({ ...saved, capacity: current.capacity, radio_id: current.radio_id, vehicle_number: current.vehicle_number }))
-        } else {
-          sessionStorage.removeItem(gpsKey)
-          setTaxi(null)
-          setError(null)
-          setLoginNotice('Deine Taxi-Anmeldung ist nicht mehr aktiv. Bitte melde dich neu an.')
-        }
-      })
-      .catch(() => { /* offline: gespeicherte Anmeldung weiterverwenden */ })
-    return () => { active = false }
-  }, [taxiId, gpsKey])
-
   const fetchTrips = useCallback(async () => {
     if (!taxiId) return
     try {
+      const taxis = await getTaxis()
+      const current = taxis.find((entry) => Number(entry.id) === Number(taxiId) &&
+        entry.driver_employee_number === profile.personalNumber)
+      if (!current) {
+        sessionStorage.removeItem(gpsKey)
+        setTaxi(null)
+        setPending([])
+        setOwnTrips([])
+        setError(null)
+        setLoginNotice('Deine Taxi-Anmeldung wurde beendet oder auf ein anderes Fahrzeug gewechselt. Bitte melde dich neu an.')
+        return
+      }
+      setTaxi((saved) => saved && Number(saved.id) === Number(taxiId) ? ({
+        ...saved, capacity: current.capacity, radio_id: current.radio_id, vehicle_number: current.vehicle_number,
+      }) : saved)
       const [pendingTrips, ...assigned] = await Promise.all(
         ['pending', ...ACTIVE_STATUSES].map((status) => getTrips({ status, taxi_id: taxiId })),
       )
       track(pendingTrips.map((trip) => trip.id))
       setPending(pendingTrips)
       setOwnTrips(assigned.flat().filter((trip) => Number(trip.taxi_id) === Number(taxiId)))
-    } catch { /* Netzfehler beim Polling ignorieren */ }
-  }, [taxiId, track])
+    } catch (err) {
+      setError(`Taxi-Anmeldung oder Aufträge konnten nicht aktualisiert werden: ${err.message}`)
+    }
+  }, [taxiId, track, gpsKey, profile.personalNumber])
 
   usePolling(fetchTrips, 5000, !!taxiId)
 
@@ -588,6 +584,11 @@ export default function TaxiPage() {
 
         {/* Taxi-Übersicht */}
         <section className="card space-y-4 p-5">
+          {Number(taxi.deactivated_taxis) > 0 && (
+            <p role="status" className="rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+              Bisherige Taxi-Anmeldung beendet. {taxi.transferred_trips} laufende Aufträge wurden auf dieses Fahrzeug übertragen.
+            </p>
+          )}
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="eyebrow">Fahrzeug {taxi.vehicle_number}</p>

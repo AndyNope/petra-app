@@ -104,6 +104,8 @@ try {
         }
 
         $pdo->beginTransaction();
+        // Serialize registrations so concurrent vehicle changes cannot duplicate a driver.
+        $pdo->query('SELECT id FROM taxis ORDER BY id FOR UPDATE')->fetchAll();
         $existingStmt = $pdo->prepare(
             "SELECT id, occupied, active, driver_employee_number FROM taxis WHERE vehicle_number = ? FOR UPDATE"
         );
@@ -131,6 +133,29 @@ try {
             $pdo->rollBack();
             errorResponse('Die neue Kapazität liegt unter der aktuellen Belegung.');
         }
+        $previousStmt = $pdo->prepare(
+            'SELECT id FROM taxis WHERE driver_employee_number = ? AND active = 1 AND id <> ?'
+        );
+        $previousStmt->execute([$employeeNumber, $existing ? (int)$existing['id'] : 0]);
+        $previousIds = array_map('intval', $previousStmt->fetchAll(PDO::FETCH_COLUMN));
+        $assignedIds = $previousIds;
+        if ($existing) {
+            $assignedIds[] = (int)$existing['id'];
+        }
+        $currentLoad = 0;
+        if ($assignedIds) {
+            $placeholders = implode(',', array_fill(0, count($assignedIds), '?'));
+            $loadStmt = $pdo->prepare(
+                "SELECT COALESCE(SUM(passengers), 0) FROM trips
+                 WHERE taxi_id IN ({$placeholders}) AND status IN ('accepted', 'arrived', 'in_progress')"
+            );
+            $loadStmt->execute($assignedIds);
+            $currentLoad = (int)$loadStmt->fetchColumn();
+        }
+        if ($currentLoad > $capacity) {
+            $pdo->rollBack();
+            errorResponse('Das neue Fahrzeug hat zu wenige Sitzplätze für die laufenden Aufträge. Bitte Kapazität erhöhen oder Aufträge zurückgeben.', 409);
+        }
 
         if ($existing) {
             $id = $existing['id'];
@@ -153,6 +178,23 @@ try {
             $stmt->execute([$radioId, $vehicleNumber, $employeeNumber, $firstName, $lastName, $position, $positionDetail, $capacity]);
             $id = $pdo->lastInsertId();
         }
+        $transferredTrips = 0;
+        if ($previousIds) {
+            $placeholders = implode(',', array_fill(0, count($previousIds), '?'));
+            $transferStmt = $pdo->prepare(
+                "UPDATE trips SET taxi_id = ?, route_estimate_valid = 0
+                 WHERE taxi_id IN ({$placeholders}) AND status IN ('accepted', 'arrived', 'in_progress')"
+            );
+            $transferStmt->execute(array_merge([$id], $previousIds));
+            $transferredTrips = $transferStmt->rowCount();
+            $deactivateStmt = $pdo->prepare(
+                "UPDATE taxis SET active = 0, occupied = 0,
+                 latitude = NULL, longitude = NULL, gps_accuracy = NULL, gps_updated_at = NULL
+                 WHERE id IN ({$placeholders})"
+            );
+            $deactivateStmt->execute($previousIds);
+        }
+        $pdo->prepare('UPDATE taxis SET occupied = ? WHERE id = ?')->execute([$currentLoad, $id]);
         $pdo->commit();
 
         $taxiStmt = $pdo->prepare(
@@ -163,6 +205,8 @@ try {
         );
         $taxiStmt->execute([$id]);
         $taxi = $taxiStmt->fetch();
+        $taxi['transferred_trips'] = $transferredTrips;
+        $taxi['deactivated_taxis'] = count($previousIds);
         jsonResponse($taxi, 201);
     }
 

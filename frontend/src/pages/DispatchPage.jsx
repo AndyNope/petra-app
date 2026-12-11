@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { BellOff, BellRing, Car, Clock, EyeOff, History, Map as MapIcon, RefreshCw, Users, X } from 'lucide-react'
 import AirportMap from '../components/map/AirportMap'
 import StatusBadge from '../components/shared/StatusBadge'
@@ -79,8 +79,9 @@ function TaxiCard({ taxi }) {
   )
 }
 
-function TripHistoryModal({ trips, onClose }) {
+function DispatchModal({ title, children, onClose }) {
   const dialogRef = useRef(null)
+  const titleId = useId()
 
   useEffect(() => {
     if (!dialogRef.current.open) dialogRef.current.showModal()
@@ -89,7 +90,7 @@ function TripHistoryModal({ trips, onClose }) {
   return (
     <dialog
       ref={dialogRef}
-      aria-labelledby="trip-history-title"
+      aria-labelledby={titleId}
       onClose={onClose}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
@@ -104,12 +105,22 @@ function TripHistoryModal({ trips, onClose }) {
     >
       <div className="flex max-h-[85dvh] flex-col">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-          <h2 id="trip-history-title" className="text-lg font-extrabold">Letzte Fahrten</h2>
-          <button type="button" className="btn-ghost min-h-[44px] px-3" aria-label="Letzte Fahrten schliessen" onClick={() => dialogRef.current.close()}>
+          <h2 id={titleId} className="text-lg font-extrabold">{title}</h2>
+          <button type="button" className="btn-ghost min-h-[44px] px-3" aria-label={`${title} schliessen`} onClick={() => dialogRef.current.close()}>
             <X size={20} />
           </button>
         </div>
         <div className="min-h-0 overflow-y-auto divide-y divide-slate-100">
+          {children}
+        </div>
+      </div>
+    </dialog>
+  )
+}
+
+function TripHistoryModal({ trips, onClose }) {
+  return (
+    <DispatchModal title="Letzte Fahrten" onClose={onClose}>
           {trips.length === 0 && <div className="p-6 text-center text-sm text-slate-400">Noch keine abgeschlossenen Fahrten</div>}
           {trips.map((trip) => {
             const driver = fullName(trip.driver_first_name, trip.driver_last_name)
@@ -134,9 +145,57 @@ function TripHistoryModal({ trips, onClose }) {
               </div>
             )
           })}
-        </div>
+    </DispatchModal>
+  )
+}
+
+function Requester({ trip }) {
+  return (
+    <span>
+      {fullName(trip.requester_first_name, trip.requester_last_name) || 'Unbekannt'} ({trip.passengers} Pers.)
+      {trip.requester_employee_number && <span className="block text-xs text-slate-500">Pers.-Nr. {trip.requester_employee_number}</span>}
+    </span>
+  )
+}
+
+function TaxiDetailsModal({ taxi, trips, onClose }) {
+  const onboard = trips.filter((trip) => trip.status === 'in_progress')
+  const pickups = trips.filter((trip) => ['accepted', 'arrived'].includes(trip.status))
+  return (
+    <DispatchModal title={`Fahrzeug ${taxi.vehicle_number || 'nicht angegeben'}`} onClose={onClose}>
+      <div className="space-y-4 p-5">
+        <p className="text-sm">Fahrer: {fullName(taxi.driver_first_name, taxi.driver_last_name) || 'Unbekannt'}
+          {taxi.driver_employee_number && ` · Pers.-Nr. ${taxi.driver_employee_number}`}
+        </p>
+        <section className="space-y-2">
+          <h3 className="font-bold">Im Taxi ({onboard.reduce((sum, trip) => sum + Number(trip.passengers), 0)} Pers.)</h3>
+          {onboard.length === 0 ? <p className="text-sm text-slate-500">Noch keine Passagiere eingestiegen.</p> : (
+            <ul className="space-y-3">{onboard.map((trip) => <li key={trip.id} className="text-sm"><Requester trip={trip} /></li>)}</ul>
+          )}
+        </section>
+        {pickups.length > 0 && <section className="space-y-2">
+          <h3 className="font-bold">Noch abzuholen</h3>
+          <ul className="space-y-3">{pickups.map((trip) => <li key={trip.id} className="text-sm">
+            <Requester trip={trip} />
+            <span className="block text-xs text-slate-500">{placeName(trip.pickup_zone, trip.pickup_detail)}</span>
+          </li>)}</ul>
+        </section>}
+        <p className="text-xs text-slate-500">Die Namen beziehen sich auf die bestellende Person der jeweiligen Gruppe.</p>
       </div>
-    </dialog>
+    </DispatchModal>
+  )
+}
+
+function OrderDetailsModal({ trip, onClose }) {
+  return (
+    <DispatchModal title={`Auftrag #${trip.id}`} onClose={onClose}>
+      <div className="space-y-4 p-5">
+        <StatusBadge status={trip.status} overflow={trip.overflow_warning} />
+        <p className="font-bold">{placeName(trip.pickup_zone, trip.pickup_detail)} → {placeName(trip.dropoff_zone, trip.dropoff_detail)}</p>
+        <p className="text-sm"><Requester trip={trip} /></p>
+        {trip.taxi_id && <p className="text-sm">Fahrzeug {trip.taxi_vehicle_number || 'nicht angegeben'}</p>}
+      </div>
+    </DispatchModal>
   )
 }
 
@@ -148,6 +207,7 @@ export default function DispatchPage() {
   const [mapVisible, setMapVisible] = useState(true)
   const [mapOnly, setMapOnly] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [selected, setSelected] = useState(null)
   const { soundEnabled, soundError, toggleSound, newIds, track } = useOrderAlert()
   const now = useClock(!!data)
 
@@ -156,14 +216,14 @@ export default function DispatchPage() {
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') setMapOnly(false)
+      if (event.key === 'Escape' && !selected && !historyOpen) setMapOnly(false)
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => {
       document.body.style.overflow = previousOverflow
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [mapOnly])
+  }, [mapOnly, selected, historyOpen])
 
   const load = useCallback(async () => {
     try {
@@ -230,12 +290,17 @@ export default function DispatchPage() {
       route: estimated ? estimate.route : null,
     }
   })
-  const mapOrders = pendingTrips.map((trip, index) => ({
+  const mapOrders = open.map((trip) => ({
     id: trip.id,
     ...place(trip.pickup_zone, trip.pickup_detail),
-    label: String(index + 1),
+    label: trip.status === 'pending' ? String(pendingTrips.indexOf(trip) + 1) : `#${trip.id}`,
+    caption: `${fullName(trip.requester_first_name, trip.requester_last_name) || trip.requester_employee_number || 'Unbekannt'} (${trip.passengers} Pers.)`,
+    dispatchTone: dispatchTripTone(trip.status, trip.waiting_seconds == null ? NaN :
+      Number(trip.waiting_seconds) + (updatedAt ? Math.max(0, (now - updatedAt.getTime()) / 1000) : 0)),
     isNew: newIds.has(String(trip.id)),
   }))
+  const selectedTaxi = selected?.type === 'taxi' && taxis.find((taxi) => Number(taxi.id) === Number(selected.id))
+  const selectedTrip = selected?.type === 'order' && open.find((trip) => Number(trip.id) === Number(selected.id))
   const statistics = (
     <div className="grid grid-cols-4 gap-2" aria-label="Fahrtenstatistik">
       <StatCard label="Offen" value={count('pending')} tone={count('pending') > 0 ? 'text-amber-600' : 'text-slate-950'} />
@@ -259,7 +324,9 @@ export default function DispatchPage() {
   return (
     <div className={mapOnly ? 'fixed inset-0 z-30 bg-slate-200' : mapVisible ? 'map-layout' : ''}>
       <div id="dispatch-map" className={mapOnly ? 'relative h-full w-full' : mapVisible ? 'map-layout-map' : 'hidden'}>
-        <AirportMap className="h-full w-full" taxis={mapTaxis} orders={mapOrders} focusKey="dispatch">
+        <AirportMap className="h-full w-full" taxis={mapTaxis} orders={mapOrders} focusKey="dispatch"
+          onSelectTaxi={(id) => setSelected({ type: 'taxi', id })}
+          onSelectOrder={(id) => setSelected({ type: 'order', id })}>
           {!mapOnly && legend}
         </AirportMap>
         {mapOnly && (
@@ -396,6 +463,13 @@ export default function DispatchPage() {
         </div>
       </div>
       {historyOpen && <TripHistoryModal trips={recent} onClose={() => setHistoryOpen(false)} />}
+      {selectedTaxi && <TaxiDetailsModal taxi={selectedTaxi}
+        trips={open.filter((trip) => Number(trip.taxi_id) === Number(selectedTaxi.id))}
+        onClose={() => setSelected(null)} />}
+      {selectedTrip && <OrderDetailsModal trip={selectedTrip} onClose={() => setSelected(null)} />}
+      {selected && !selectedTaxi && !selectedTrip && <DispatchModal title="Nicht mehr aktiv" onClose={() => setSelected(null)}>
+        <p className="p-5 text-sm text-slate-500">Das Fahrzeug oder der Auftrag ist nicht mehr in der aktuellen Übersicht.</p>
+      </DispatchModal>}
     </div>
   )
 }

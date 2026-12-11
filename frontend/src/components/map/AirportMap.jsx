@@ -116,11 +116,21 @@ function Chip({ text, y, tone = 'light' }) {
 }
 
 /** Marker mit konstanter Bildschirmgrösse; Positionswechsel werden weich animiert. */
-function Marker({ point, scale, animate = false, className = '', children }) {
+function Marker({ point, scale, animate = false, className = '', onActivate, accessibleLabel, children }) {
   return (
     <g
       className={`${animate ? 'map-marker-moving' : ''} ${className}`}
       style={{ transform: `translate(${point.x}px, ${point.y}px)` }}
+      role={onActivate ? 'button' : undefined}
+      tabIndex={onActivate ? 0 : undefined}
+      aria-label={onActivate ? accessibleLabel : undefined}
+      onKeyDown={onActivate ? (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          event.stopPropagation()
+          onActivate()
+        }
+      } : undefined}
     >
       <g transform={`scale(${1 / scale})`}>{children}</g>
     </g>
@@ -143,6 +153,8 @@ export default function AirportMap({
   pickZone = null,
   onSelectZone,
   onSelectStand,
+  onSelectTaxi,
+  onSelectOrder,
   focusPoints,
   focusKey = 'default',
   children,
@@ -282,6 +294,18 @@ export default function AirportMap({
       if (stand) onSelectStand(stand.standId)
       return
     }
+    if (!pickZone && !onSelectZone && (onSelectTaxi || onSelectOrder)) {
+      const markers = [
+        ...(onSelectTaxi ? taxis.map((taxi) => ({ ...mapPoint(taxi), type: 'taxi', id: taxi.id })) : []),
+        ...(onSelectOrder ? orders.map((order) => ({ ...mapPoint(order), type: 'order', id: order.id })) : []),
+      ].filter((marker) => Number.isFinite(marker.x) && Number.isFinite(marker.y))
+      const marker = nearest(markers)
+      if (marker) {
+        if (marker.type === 'taxi') onSelectTaxi(marker.id)
+        else onSelectOrder(marker.id)
+        return
+      }
+    }
     if (current.scale < ZONE_BADGE_SCALE || onSelectZone) {
       const zone = nearest(spreadZoneBadges(current.scale))
       if (!zone) return
@@ -375,7 +399,7 @@ export default function AirportMap({
       onPointerCancel={onPointerUp}
     >
       {markup && view && (
-        <svg viewBox={viewBox} aria-hidden="true" focusable="false">
+        <svg viewBox={viewBox} aria-hidden={!(onSelectTaxi || onSelectOrder)} focusable="false">
           <BaseMap markup={markup} />
           {pickZone && (
             <style>{`
@@ -405,9 +429,11 @@ export default function AirportMap({
           {orders.map((order) => {
             const point = mapPoint(order)
             return point && (
-              <Marker key={`order-${order.id}`} point={point} scale={scale}>
+              <Marker key={`order-${order.id}`} point={point} scale={scale}
+                onActivate={onSelectOrder ? () => onSelectOrder(order.id) : undefined}
+                accessibleLabel={`Auftrag ${order.id}: ${order.caption || order.label}`}>
                 {order.isNew && <circle className="map-pulse map-pulse-amber" r={13} />}
-                <circle className={`map-order ${order.own ? 'map-order-own' : ''}`} r={13} />
+                <circle className={`map-order ${order.own ? 'map-order-own' : ''} ${order.dispatchTone === 'waiting' ? 'map-order-waiting' : order.dispatchTone === 'onboard' ? 'map-order-onboard' : ''}`} r={13} />
                 <text className="map-order-text" y={4.5}>{order.label}</text>
                 {order.caption && <Chip text={order.caption} y={27} />}
               </Marker>
@@ -436,7 +462,9 @@ export default function AirportMap({
           {taxis.map((taxi) => {
             const point = mapPoint(taxi)
             return point && (
-              <Marker key={`taxi-${taxi.id}`} point={point} scale={scale} animate>
+              <Marker key={`taxi-${taxi.id}`} point={point} scale={scale} animate
+                onActivate={onSelectTaxi ? () => onSelectTaxi(taxi.id) : undefined}
+                accessibleLabel={`Fahrzeug ${taxi.label || taxi.id}`}>
                 {taxi.accuracy > 0 && !taxi.approximate && (
                   <circle className="map-accuracy map-accuracy-taxi" r={Math.min(taxi.accuracy * scale, 400)} />
                 )}

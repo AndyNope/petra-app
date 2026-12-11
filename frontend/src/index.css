@@ -164,6 +164,8 @@
 }
 
 .map-marker-moving { transition: transform 1.4s linear; }
+.airport-map [role="button"] { cursor: pointer; }
+.airport-map [role="button"]:focus-visible { outline: 2px solid #2563eb; }
 .map-chip rect { fill: #fff; stroke: rgba(15, 23, 42, 0.14); stroke-width: 1; }
 .map-chip text,
 .map-order-text,
@@ -212,6 +214,8 @@
 
 .map-order { fill: #fbbf24; stroke: #fff; stroke-width: 3; }
 .map-order-own { fill: #0f172a; }
+.map-order-waiting { fill: #ef4444; }
+.map-order-onboard { fill: #10b981; }
 .map-order-text { font-size: 12px; font-weight: 800; fill: #1c1917; }
 .map-order-own + .map-order-text { fill: #fff; }
 

@@ -137,6 +137,10 @@ zeigt die Kennzahlen oben rechts. „Dispo einblenden“ oder Escape beendet die
 Taxi-Marker sind blau bei freien Fahrzeugen, gelb bei der Abholung, gruen bei
 Passagieren im Taxi und rot bei einem zugewiesenen Auftrag mit ueber fuenf Minuten
 Wartezeit vor dem Einsteigen. Bei mehreren Auftraegen hat Rot Vorrang vor Gruen.
+Taxi-Marker oeffnen die bestaetigt eingestiegenen Gruppen und noch abzuholende
+Bestellungen. Die Namen sind die bestellenden Personen, nicht alle Gruppenmitglieder.
+Auftragspunkte zeigen die bestellende Person und Anzahl Personen; Rot/Gruen folgt
+denselben Regeln wie die Auftragsfelder. Ein Klick zeigt Personalnummer und Fahrtdetails.
 Die Statistik zaehlt Auftraege mit Bestelldatum am heutigen
 Datenbanktag. Offene Auftraege und die Fahrtenhistorie bleiben ueber Mitternacht
 erhalten. Taxis werden nicht automatisch abgemeldet; nach zwei Minuten ohne
@@ -162,6 +166,10 @@ Platzkette: `E – F – H – I – A – B – C – D – T – G – P – W
   Fahrzeugnummer müssen diese ergänzen; zugewiesene Fahrten bleiben dabei erhalten.
 - Nach dem Abmelden kann eine andere Person dasselbe Fahrzeug anmelden. Der Fahrer
   wird bei der Auftragsannahme festgehalten und für diese Fahrt nicht überschrieben.
+- Pro Personalnummer ist nur ein Fahrzeug aktiv. Bei der Anmeldung eines anderen
+  Fahrzeugs werden laufende Auftraege uebertragen und bisherige Fahrzeuge abgemeldet.
+  Das neue Fahrzeug muss genug Sitzplaetze fuer alle laufenden Auftraege haben.
+  Eine bisherige Positionsschaetzung wird dabei beendet; Fahrtenstatus und Historie bleiben erhalten.
 - Der Fahrer kann bewusst einen Auftrag annehmen, auch wenn die Kapazitaet ueberschritten ist.
 - Solche Auftraege werden mit `overflow_warning = 1` markiert und in der UI rot gekennzeichnet.
 
@@ -237,8 +245,11 @@ verbundener OSM-Strassen. Start und Ziel muessen bekannte Standpositionen sein
 und hoechstens 100 m vom jeweiligen Strassenabschnitt liegen. Die Verbindung vom
 Stand zur naechsten erfassten Strasse und von dort zum Zielstand ist geschaetzt
 und kann ueber Bereiche ohne eingezeichnete Fahrstrasse fuehren. Die OSM-Daten sind
-fuer die interne Schaetzung um das mit dem Dock-E-Tunnel verbundene Service-Netz
-ergaenzt (in OSM fuer die Oeffentlichkeit mit `access=no` markiert). Nur die beiden
+auf das mit dem Dock-E-Tunnel verbundene interne Service-Netz beschraenkt
+(in OSM fuer die Oeffentlichkeit mit `access=no` markiert), mit gezielt erfassten
+internen Verbindungen in Tango, Golf und am Tunnelkreisverkehr. Oeffentliche
+Strassen und die Tor-101-Ausfahrt werden nicht fuer Routen verwendet. Fehlt eine
+interne Verbindung, wird keine Ausweichroute ueber Landside erzeugt. Nur die beiden
 Tunnelroehren zwischen Foxtrot und Echo werden mit 50 km/h berechnet, die Zufahrten,
 Kreisverkehre und Verbindungen zum Stand mit 30 km/h. Die Daten sind
 auf dem Vorfeld oft unvollstaendig; fehlt eine gerichtete Verbindung, bei mehreren

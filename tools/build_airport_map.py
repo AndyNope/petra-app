@@ -727,12 +727,13 @@ def build(refresh: bool) -> None:
 
 
 def write_roads(highways: dict) -> None:
-    allowed = {'service', 'unclassified', 'residential', 'tertiary', 'secondary', 'primary', 'living_street'}
     tunnel_ids = {29187193, 29187195}
+    # Internal links without access=no: Tango apron, tunnel roundabout and Golf.
+    internal_links = {875704884, 1117144529, 1434845896, 715182998, 715182999}
     restricted = [
         way for way in highways['elements']
         if way['type'] == 'way' and way.get('tags', {}).get('highway') == 'service'
-        and way.get('tags', {}).get('access') == 'no'
+        and (way.get('tags', {}).get('access') == 'no' or way['id'] in internal_links)
         and not any(way.get('tags', {}).get(key) == 'no' for key in ('motor_vehicle', 'motorcar'))
         and way.get('tags', {}).get('area') != 'yes'
     ]
@@ -751,8 +752,8 @@ def write_roads(highways: dict) -> None:
     for way in highways['elements']:
         tags = way.get('tags', {})
         nodes, geometry = way.get('nodes', []), way.get('geometry', [])
-        if (way['type'] != 'way' or tags.get('highway') not in allowed or tags.get('area') == 'yes'
-                or (tags.get('access') == 'no' and way['id'] not in apron_ways) or tags.get('motor_vehicle') == 'no'
+        if (way['type'] != 'way' or way['id'] not in apron_ways or tags.get('area') == 'yes'
+                or tags.get('motor_vehicle') == 'no'
                 or tags.get('motorcar') == 'no' or len(nodes) != len(geometry) or len(nodes) < 2):
             continue
         projected = geometry_points(geometry)
